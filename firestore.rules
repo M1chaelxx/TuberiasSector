@@ -36,7 +36,7 @@ service cloud.firestore {
     match /config/{docId} {
       // El Login necesita saber qué perfiles están suspendidos antes de entrar
       allow read: if docId == 'roles_suspendidos' || tieneRol();
-      allow write: if (docId in ['roles_suspendidos', 'calidad_logo']) ? esAdmin()
+      allow write: if (docId in ['roles_suspendidos', 'calidad_logo', 'layout_planta']) ? esAdmin()
                     : (docId == 'preformado_tipos') ? esPlanta()
                     : esIng();
     }

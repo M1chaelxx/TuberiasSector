@@ -1,0 +1,262 @@
+// Exportación del Layout de planta: PDF para imprimir (con cajetín y escala) y
+// DXF (formato de intercambio de CAD, unidades en metros).
+import jsPDF from 'jspdf'
+import { TIPOS_ZONA, ESTILOS_LINEA, GROSORES, simFiguras, SIMBOLOS } from './layoutSymbols'
+import { cajaTotal, centroide, fmtM, dist, polyLen, area } from './layoutGeom'
+
+const hex = h => {
+  const s = (h || '#000000').replace('#', '')
+  return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)]
+}
+
+function descargar(blob, nombre) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+const slug = s => (s || 'Layout').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Layout'
+
+// ------------------------------------------------------------------- PDF
+const ESCALAS = [20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000]
+
+export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {}) {
+  const els = layout.elementos || []
+  const caja = cajaTotal(els)
+  if (!caja) throw new Error('El layout está vacío: dibujá algo antes de exportar.')
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: formato })
+  const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight()
+  const M = 10, CAJ = 20
+  const aw = W - 2 * M, ah = H - 2 * M - CAJ - 4
+  const mg = 1
+  const minx = caja.minx - mg, miny = caja.miny - mg
+  const bw = caja.maxx - caja.minx + 2 * mg, bh = caja.maxy - caja.miny + 2 * mg
+  const smax = Math.min(aw / bw, ah / bh)
+  const N = ESCALAS.find(n => 1000 / n <= smax) || ESCALAS[ESCALAS.length - 1]
+  const s = 1000 / N
+  const ox = M + (aw - bw * s) / 2, oy = M + (ah - bh * s) / 2
+  const X = x => ox + (x - minx) * s
+  const Y = y => oy + (y - miny) * s
+
+  const poly = (pts, estilo, cerrado) => {
+    if (pts.length < 2) return
+    const rel = []
+    for (let i = 1; i < pts.length; i++) rel.push([X(pts[i][0]) - X(pts[i - 1][0]), Y(pts[i][1]) - Y(pts[i - 1][1])])
+    if (cerrado) rel.push([X(pts[0][0]) - X(pts[pts.length - 1][0]), Y(pts[0][1]) - Y(pts[pts.length - 1][1])])
+    pdf.lines(rel, X(pts[0][0]), Y(pts[0][1]), [1, 1], estilo, !!cerrado)
+  }
+  const trazo = (color, ancho, dash) => {
+    pdf.setDrawColor(...hex(color))
+    pdf.setLineWidth(ancho)
+    pdf.setLineDashPattern(dash ? dash.map(v => v * 0.35) : [], 0)
+  }
+  const texto = (t, x, y, tam, opts = {}) => {
+    pdf.setFontSize(tam)
+    pdf.setTextColor(...hex(opts.color || '#1d2433'))
+    pdf.setFont('helvetica', opts.bold ? 'bold' : 'normal')
+    pdf.text(String(t), X(x), Y(y), { align: 'center', ...(opts.angle ? { angle: opts.angle } : {}) })
+  }
+
+  // marco
+  pdf.setLineWidth(0.4)
+  pdf.setDrawColor(43, 53, 71)
+  pdf.rect(M - 3, M - 3, W - 2 * M + 6, H - 2 * M + 6)
+
+  // zonas
+  for (const e of els.filter(e => e.t === 'zone')) {
+    const tz = TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro
+    pdf.setFillColor(...hex(tz.color))
+    trazo('#2b3547', e.tipo === 'pasillo' ? 0.25 : 0.5, e.tipo === 'pasillo' ? [6, 4] : null)
+    poly(e.pts, 'FD', true)
+  }
+  // líneas
+  for (const e of els.filter(e => e.t === 'line')) {
+    const g = GROSORES.find(x => x.v === e.grosor) || GROSORES[1]
+    trazo(e.color || '#2b3547', g.px * 0.18, (ESTILOS_LINEA[e.estilo] || ESTILOS_LINEA.continua).dash)
+    poly(e.pts, 'S', e.cerrado)
+  }
+  pdf.setLineDashPattern([], 0)
+  // símbolos
+  for (const e of els.filter(e => e.t === 'sym')) {
+    for (const f of simFiguras(e)) {
+      if (f.k === 'poly') {
+        trazo(f.color || '#2b3547', 0.25, f.dash ? [4, 3] : null)
+        if (f.fill) { pdf.setFillColor(...hex(f.fill)); poly(f.pts, 'FD', true) }
+        else poly(f.pts, 'S', f.cerrado)
+      } else if (f.k === 'circle') {
+        trazo(f.color || '#2b3547', 0.25, null)
+        if (f.fill) { pdf.setFillColor(...hex(f.fill)); pdf.circle(X(f.c[0]), Y(f.c[1]), f.r * s, 'FD') }
+        else pdf.circle(X(f.c[0]), Y(f.c[1]), f.r * s, 'S')
+      } else if (f.k === 'text') {
+        texto(f.t, f.p[0], f.p[1], Math.max(3.5, f.size * s * 2.6), { color: f.color })
+      }
+    }
+    pdf.setLineDashPattern([], 0)
+    if (e.nombre) texto(e.nombre, e.x, e.y + (e.h || 1) / 2 + 0.55, 6, { bold: true })
+  }
+  // puntos de interés
+  for (const e of els.filter(e => e.t === 'poi')) {
+    pdf.setFillColor(245, 124, 0)
+    pdf.circle(X(e.x), Y(e.y), 1.2, 'F')
+    if (e.nombre) texto(e.nombre, e.x, e.y - 0.9, 6.5, { bold: true })
+  }
+  // nombres de zonas
+  for (const e of els.filter(e => e.t === 'zone' && e.nombre)) {
+    const c = centroide(e.pts)
+    texto(e.nombre.toUpperCase(), c[0], c[1], 8, { bold: true, color: '#37474f' })
+  }
+  // textos
+  for (const e of els.filter(e => e.t === 'text')) texto(e.texto, e.x, e.y, Math.max(4, (e.tam || 0.8) * s * 2.6))
+  // cotas
+  for (const e of els.filter(e => e.t === 'cota')) {
+    trazo('#1a73e8', 0.2, null)
+    poly([e.a, e.b], 'S', false)
+    const ang = Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0])
+    for (const p of [e.a, e.b]) {
+      const t = 1.2
+      pdf.line(X(p[0]) - Math.sin(ang) * t, Y(p[1]) + Math.cos(ang) * t, X(p[0]) + Math.sin(ang) * t, Y(p[1]) - Math.cos(ang) * t)
+    }
+    let deg = (-ang * 180) / Math.PI
+    if (deg < -90 || deg > 90) deg += 180
+    const mx = (e.a[0] + e.b[0]) / 2, my = (e.a[1] + e.b[1]) / 2
+    texto(`${fmtM(dist(e.a, e.b))} m`, mx, my - 0.5, 7, { color: '#1a73e8', bold: true, angle: deg })
+  }
+  // recorridos guardados
+  for (const r of layout.recorridos || []) {
+    if (!r.pts || r.pts.length < 2) continue
+    trazo('#f57c00', 0.7, [5, 3])
+    poly(r.pts, 'S', false)
+    pdf.setLineDashPattern([], 0)
+    const mid = r.pts[Math.floor(r.pts.length / 2)]
+    texto(`${fmtM(r.largo, 1)} m`, mid[0], mid[1] - 0.6, 7, { color: '#e65100', bold: true })
+  }
+
+  // cajetín
+  const cy = H - M - CAJ
+  pdf.setDrawColor(43, 53, 71)
+  pdf.setLineWidth(0.4)
+  pdf.rect(M, cy, aw, CAJ)
+  const cols = [aw * 0.38, aw * 0.14, aw * 0.14, aw * 0.14, aw * 0.2]
+  let cx = M
+  cols.forEach((w, i) => { if (i) pdf.line(cx, cy, cx, cy + CAJ); cx += w })
+  const celda = (i, tit, val, grande) => {
+    const x0 = M + cols.slice(0, i).reduce((a, b) => a + b, 0)
+    pdf.setFontSize(6); pdf.setTextColor(110); pdf.setFont('helvetica', 'normal')
+    pdf.text(tit, x0 + 2, cy + 4)
+    pdf.setTextColor(29, 36, 51); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(grande ? 13 : 9)
+    pdf.text(String(val), x0 + 2, cy + (grande ? 13 : 12))
+  }
+  celda(0, 'PLANO', layout.nombre || 'Layout de planta', true)
+  celda(1, 'ESCALA', `1:${N}`)
+  celda(2, 'FECHA', new Date().toLocaleDateString('es-AR'))
+  celda(3, 'REVISIÓN', layout.rev || 'A')
+  celda(4, 'DIBUJÓ', usuario || '—')
+  pdf.setFontSize(6); pdf.setTextColor(110); pdf.setFont('helvetica', 'normal')
+  pdf.text('Midea Carrier · Planta Río Grande · TubySol · Medidas en metros', M + 2, cy + CAJ - 2)
+
+  pdf.save(`Layout_${slug(layout.nombre)}_${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+
+// ------------------------------------------------------------------- DXF
+const ACI = { '#2b3547': 7, '#1a73e8': 5, '#e53935': 1, '#43a047': 3, '#8d6e63': 32, '#2e7d32': 3, '#f57c00': 30, '#ffffff': 7, '#fdd835': 2, '#cfd8dc': 8, '#b0bec5': 8 }
+const aci = c => ACI[(c || '#2b3547').toLowerCase()] ?? 7
+
+const CAPAS_DXF = [
+  ['PAREDES', 7, 'CONTINUOUS'], ['ZONAS', 4, 'CONTINUOUS'], ['PASILLOS', 8, 'DASHED'], ['PUESTOS', 7, 'CONTINUOUS'],
+  ['ALMACEN', 3, 'CONTINUOUS'], ['SIMBOLOS', 7, 'CONTINUOUS'], ['PUERTAS', 3, 'CONTINUOUS'], ['SEGURIDAD', 1, 'CONTINUOUS'],
+  ['COTAS', 5, 'CONTINUOUS'], ['TEXTO', 7, 'CONTINUOUS'], ['RECORRIDOS', 30, 'DASHED'], ['PUNTOS', 30, 'CONTINUOUS'],
+]
+
+export function generarDXF(layout) {
+  const out = []
+  const g = (c, v) => out.push(String(c), String(v))
+  const n = v => (Math.round(v * 10000) / 10000).toString()
+  const sinAcentos = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7E]/g, '?')
+  const Yd = y => -y // en CAD el eje Y crece hacia arriba
+
+  g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, 6); g(0, 'ENDSEC')
+  g(0, 'SECTION'); g(2, 'TABLES')
+  g(0, 'TABLE'); g(2, 'LTYPE'); g(70, 3)
+  g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, 0); g(3, 'Solid line'); g(72, 65); g(73, 0); g(40, 0)
+  g(0, 'LTYPE'); g(2, 'DASHED'); g(70, 0); g(3, 'Dashed __ __'); g(72, 65); g(73, 2); g(40, 0.8); g(49, 0.5); g(49, -0.3)
+  g(0, 'LTYPE'); g(2, 'DASHDOT'); g(70, 0); g(3, 'Dash dot __ . __'); g(72, 65); g(73, 4); g(40, 1.2); g(49, 0.6); g(49, -0.2); g(49, 0); g(49, -0.2)
+  g(0, 'ENDTAB')
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, CAPAS_DXF.length)
+  CAPAS_DXF.forEach(([nom, col, lt]) => { g(0, 'LAYER'); g(2, nom); g(70, 0); g(62, col); g(6, lt) })
+  g(0, 'ENDTAB')
+  g(0, 'TABLE'); g(2, 'STYLE'); g(70, 1)
+  g(0, 'STYLE'); g(2, 'STANDARD'); g(70, 0); g(40, 0); g(41, 1); g(50, 0); g(71, 0); g(42, 0.2); g(3, 'txt'); g(4, '')
+  g(0, 'ENDTAB')
+  g(0, 'ENDSEC')
+  g(0, 'SECTION'); g(2, 'ENTITIES')
+
+  const polilinea = (capa, pts, cerrado, { color, lt, ancho } = {}) => {
+    if (pts.length < 2) return
+    g(0, 'POLYLINE'); g(8, capa)
+    if (lt && lt !== 'CONTINUOUS') g(6, lt)
+    if (color != null) g(62, color)
+    g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, cerrado ? 1 : 0)
+    if (ancho) { g(40, n(ancho)); g(41, n(ancho)) }
+    pts.forEach(p => { g(0, 'VERTEX'); g(8, capa); g(10, n(p[0])); g(20, n(Yd(p[1]))); g(30, 0) })
+    g(0, 'SEQEND'); g(8, capa)
+  }
+  const texto = (capa, p, tam, t, color) => {
+    const h = Math.max(0.15, tam)
+    const txt = sinAcentos(t)
+    g(0, 'TEXT'); g(8, capa); if (color != null) g(62, color)
+    g(10, n(p[0] - (txt.length * h * 0.55) / 2)); g(20, n(Yd(p[1]) - h / 2)); g(30, 0); g(40, n(h)); g(1, txt)
+  }
+
+  const els = layout.elementos || []
+  for (const e of els) {
+    if (e.t === 'zone') {
+      const tz = TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro
+      polilinea(tz.capa, e.pts, true, { lt: e.tipo === 'pasillo' ? 'DASHED' : 'CONTINUOUS' })
+      if (e.nombre) texto('TEXTO', centroide(e.pts), 0.5, e.nombre.toUpperCase())
+    } else if (e.t === 'line') {
+      const gr = GROSORES.find(x => x.v === e.grosor) || GROSORES[1]
+      polilinea('PAREDES', e.pts, e.cerrado, { color: aci(e.color), lt: (ESTILOS_LINEA[e.estilo] || ESTILOS_LINEA.continua).dxf, ancho: gr.v * 0.06 })
+    } else if (e.t === 'sym') {
+      const base = SIMBOLOS[e.simbolo]
+      for (const f of simFiguras(e)) {
+        if (f.k === 'poly') polilinea(base?.capa || 'SIMBOLOS', f.pts, f.cerrado, { color: aci(f.color), lt: f.dash ? 'DASHED' : 'CONTINUOUS' })
+        else if (f.k === 'circle') { g(0, 'CIRCLE'); g(8, base?.capa || 'SIMBOLOS'); g(62, aci(f.color)); g(10, n(f.c[0])); g(20, n(Yd(f.c[1]))); g(30, 0); g(40, n(f.r)) }
+        else if (f.k === 'text') texto(base?.capa || 'SIMBOLOS', f.p, f.size, f.t, aci(f.color))
+      }
+      if (e.nombre) texto('TEXTO', [e.x, e.y + (e.h || 1) / 2 + 0.4], 0.3, e.nombre)
+    } else if (e.t === 'poi') {
+      g(0, 'CIRCLE'); g(8, 'PUNTOS'); g(10, n(e.x)); g(20, n(Yd(e.y))); g(30, 0); g(40, 0.25)
+      if (e.nombre) texto('TEXTO', [e.x, e.y - 0.7], 0.3, e.nombre)
+    } else if (e.t === 'text') {
+      texto('TEXTO', [e.x, e.y], e.tam || 0.8, e.texto)
+    } else if (e.t === 'cota') {
+      polilinea('COTAS', [e.a, e.b], false, { color: 5 })
+      const ang = Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0])
+      for (const p of [e.a, e.b]) polilinea('COTAS', [[p[0] - Math.sin(ang) * 0.2, p[1] + Math.cos(ang) * 0.2], [p[0] + Math.sin(ang) * 0.2, p[1] - Math.cos(ang) * 0.2]], false, { color: 5 })
+      texto('COTAS', [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2 - 0.35], 0.3, `${fmtM(dist(e.a, e.b))} m`, 5)
+    }
+  }
+  for (const r of layout.recorridos || []) {
+    if (!r.pts || r.pts.length < 2) continue
+    polilinea('RECORRIDOS', r.pts, false, { color: 30, lt: 'DASHED' })
+    texto('RECORRIDOS', r.pts[Math.floor(r.pts.length / 2)], 0.35, `${fmtM(r.largo, 1)} m`, 30)
+  }
+  g(0, 'ENDSEC'); g(0, 'EOF')
+  return out.join('\n') + '\n'
+}
+
+export function exportarLayoutDXF(layout) {
+  if (!(layout.elementos || []).length) throw new Error('El layout está vacío: dibujá algo antes de exportar.')
+  const blob = new Blob([generarDXF(layout)], { type: 'application/dxf' })
+  descargar(blob, `Layout_${slug(layout.nombre)}_${new Date().toISOString().slice(0, 10)}.dxf`)
+}
+
+// Datos para mostrar en el panel (perímetro y superficie)
+export function resumenZona(z) {
+  return { perimetro: polyLen(z.pts, true), superficie: area(z.pts) }
+}

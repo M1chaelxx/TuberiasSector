@@ -33,6 +33,7 @@ import Instrucciones from './pages/Instrucciones'
 import GestionUsuarios from './pages/admin/GestionUsuarios'
 import GestionOperarios from './pages/admin/GestionOperarios'
 import GestionVisualizadores from './pages/admin/GestionVisualizadores'
+import LayoutPage from './pages/layout/LayoutPage'
 import ExternoModelos from './pages/externo/ExternoModelos'
 import ExternoCapacidades from './pages/externo/ExternoCapacidades'
 import ExternoSubconjuntos from './pages/externo/ExternoSubconjuntos'
@@ -114,6 +115,7 @@ function AppRoutes() {
       <Route path="/admin/usuarios" element={<Protected><GestionUsuarios /></Protected>} />
       <Route path="/admin/operarios" element={<Protected><GestionOperarios /></Protected>} />
       <Route path="/admin/visualizadores" element={<Protected><GestionVisualizadores /></Protected>} />
+      <Route path="/admin/layout" element={<Protected><LayoutPage /></Protected>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

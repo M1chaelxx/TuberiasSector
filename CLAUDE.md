@@ -57,6 +57,7 @@ zip -r "$SCRATCHPAD/TuberiasSector_SOURCE_${VER}.zip" . \
   - `soldadura_fotos/` → fotos de soldadura
   - `tuberia_fotos/` → fotos de tuberías
   - `avisos_fotos/` → fotos del tablón de avisos
+  - `layout_fondos/` → planos de fondo del Layout de planta (Admin)
 - El componente `PhotoGrid.jsx` ya sube a Cloudinary directamente
 - Las URLs de Cloudinary se guardan en Firestore: `{ url: '...', public_id: '...', nombre: '...' }`
 - **Nunca usar** `firebase/storage`, `uploadBytes`, `getDownloadURL` para fotos de la app
@@ -67,6 +68,17 @@ zip -r "$SCRATCHPAD/TuberiasSector_SOURCE_${VER}.zip" . \
 - **Un subconjunto de Soldadura que se repite con el mismo código en más de un modelo comparte sus tiempos** (ej: SC187 "Entrada Distribuidor Bronce" existe igual en "Inverter EZ R32" y en "Inverter GP R32") — mismo criterio que ya regía para las piezas SP/AD/PP de Tuberías, extendido a Soldadura en V286. Si en el futuro se ve un subconjunto "sin mediciones" en un modelo que comparte código con otro que sí las tiene, **es un bug a corregir**, no el comportamiento esperado.
 
 ## Versión actual
+
+V317 — Nuevo "🗺️ Layout de planta" (solo Administrador): editor de planos con cuadrícula de 1 m, zonas, pasillos, símbolos, recorridos y exportes PDF/DXF:
+- Pedido: poder crear y modificar un layout de la planta sobre una hoja de puntos (cada punto = 1 m) uniendo puntos con conectores, definir zonas y pasillos, marcar puntos (ej: OMS-2) y calcular el recorrido hasta otro elemento (ej: una estantería) y las distancias entre elementos; símbolos y figuras tipo CAD; líneas punteadas y grosores; medidas exactas (ej: 1,78 m); baúl de símbolos amplio; exportar a PDF y DXF. Acordado con el usuario: **solo Administrador** por ahora; sin indicador de norte; el plano de fondo (calcar) es opcional; se pidió "agregar todo, si hace falta se saca después"
+- Nuevos archivos en `src/pages/layout/`: `LayoutPage.jsx` (pantalla, ruta `/admin/layout`, botón "🗺️ Layout" en el Inicio del Admin; carga/guarda y sube el plano a Cloudinary), `LayoutEditor.jsx` (editor SVG sin dependencias nuevas, con herramientas, panel de propiedades y pantalla táctil: pellizco para zoom y dos dedos/arrastrar para mover), `layoutGeom.js` (geometría y cálculo de recorridos: A* sobre una grilla de los pasillos, después se "estira" el camino para dejar pocos giros), `layoutSymbols.js` (baúl de 24 símbolos definidos con primitivas, el mismo dibujo sirve para pantalla, PDF y DXF) y `layoutExport.js` (PDF y DXF)
+- **Datos**: un solo documento `config/layout_planta` con el layout completo como **texto JSON** (campo `datos`), porque Firestore no admite listas dentro de listas (los puntos del dibujo lo son). Elementos: líneas (`estilo` continua/punteada/trazo y punto, `grosor` 0,25/0,5/1, `color`, `cerrado`), zonas (`tipo`: pasillo/producción/preformado/tuberías/soldadura/calidad/almacén/otro), símbolos (`simbolo`, `x`,`y` del centro, `w`,`h`, `rot`, `nombre`), puntos de interés, cotas, textos y recorridos guardados. Todo en metros, el eje Y crece hacia abajo. Guardado automático 1,8 s después de cada cambio (más botón "Guardar" y guardado al salir de la pantalla)
+- Dibujo: ajuste a la cuadrícula de 1 m (o libre), "Ortogonal", ajuste a vértices existentes, "Largo exacto" mientras se traza, edición del largo de cada tramo (mueve el punto final del tramo), arrastrar elementos y vértices, deshacer/rehacer, duplicar, capas que se prenden y apagan. **Recorrido**: elegís origen y destino (símbolos, puntos de interés o puntos libres) y calcula el camino por las zonas de tipo **Pasillo** (distancia, giros, tiempo a pie con velocidad editable, 1,2 m/s por defecto); el primer y el último tramo van en línea recta hasta el pasillo más cercano. **Medir**: distancia centro a centro y borde a borde
+- **Plano de fondo** (opcional): se sube a Cloudinary (carpeta `layout_fondos/`, imagen o PDF — un PDF se muestra como imagen de su primera página con la transformación `pg_1` de Cloudinary, esa parte **no se pudo probar** desde el entorno de desarrollo) y se calibra marcando dos puntos de una distancia conocida
+- Exportes: **PDF** (A4 o A3 apaisado, escala automática 1:N, cajetín con nombre, escala, fecha, revisión y quién dibujó; sin el plano de fondo) y **DXF** (formato R12 en metros, capas PAREDES/ZONAS/PASILLOS/PUESTOS/ALMACEN/SIMBOLOS/PUERTAS/SEGURIDAD/COTAS/TEXTO/RECORRIDOS/PUNTOS, tipos de línea y grosores; se verificó que lo abre `ezdxf`, no se probó en AutoCAD)
+- `firestore.rules`: `layout_planta` pasa a la lista de documentos de `config` que escribe solo Admin. **El archivo no se publica solo**: hasta pegarlo en Firebase → Firestore → Reglas, el documento sigue escribiéndose con las reglas anteriores (Ingeniería también podría) — la pantalla igual queda restringida a Administrador. `Instrucciones.jsx` (panel Admin) documenta la pantalla
+- Verificado con Chromium: dibujo de zonas, pasillos, rectángulos, líneas punteadas, símbolos, cotas y textos; recorrido (17,6 m y 3 giros en el caso de prueba); edición de un tramo a 1,78 m; arrastrar, deshacer/rehacer y zoom; plano de fondo con calibración; pantalla angosta; PDF y DXF generados. **No se probó con la base real ni con el Cloudinary real** (sin acceso desde el entorno de desarrollo) ni con el pellizco en una tablet física
+- No cambia ningún dato ni pantalla existente (solo suma el botón del Inicio y la ruta)
 
 V316 — Tuberías: Título y Equipos en los exports del Resumen Tiempos (segundo intento, más robusto):
 - Reportado con el PDF de promedios (V315): "Título" y "Equipos" seguían saliendo como "-" en todas las filas. El arreglo de V315 (probar el plano como número) no alcanzó: la búsqueda `where('plano','in',[…])` seguía sin devolver datos
@@ -751,4 +763,4 @@ Nota: si se detectan más pérdidas de funcionalidad tras futuros refactors, com
 ## Convención de versiones
 
 Incrementar el número de versión (V###) en cada commit significativo.
-Siguiente versión a usar: **V317**.
+Siguiente versión a usar: **V318**.

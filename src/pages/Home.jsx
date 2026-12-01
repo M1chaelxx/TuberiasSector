@@ -130,6 +130,12 @@ export default function Home() {
             📎 Visualizadores
           </button>
           <button
+            onClick={() => navigate('/admin/layout')}
+            style={{ flex: 1, background: '#fff', border: '1.5px solid #1a73e8', color: '#1a73e8', borderRadius: 10, padding: '11px 0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+          >
+            🗺️ Layout
+          </button>
+          <button
             onClick={hacerRespaldo}
             disabled={respaldando}
             style={{ flex: 1, background: '#fff', border: '1.5px solid #2e7d32', color: '#2e7d32', borderRadius: 10, padding: '11px 0', fontSize: 13, fontWeight: 700, cursor: respaldando ? 'wait' : 'pointer', minWidth: 120 }}

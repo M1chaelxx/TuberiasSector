@@ -143,6 +143,7 @@ function PanelAdmin() {
         <CapRow ok={true}  label="Eliminar mediciones individuales" desc="Desde el historial de cualquier puesto." />
         <CapRow ok={true}  label="Gestionar Visualizadores (PDF de montaje)" desc="Subir, asociar a Modelo+Capacidad+Subconjunto (uno o varios) y eliminar planos de montaje en PDF." />
         <CapRow ok={true}  label="Gestionar Operarios" desc="Alta, baja y fusión de nombres duplicados en la lista de operarios de Soldadura." />
+        <CapRow ok={true}  label="Layout de planta" desc="Home → '🗺️ Layout': cuadrícula de 1 m para dibujar paredes, zonas y pasillos, colocar símbolos, medir recorridos entre elementos y exportar a PDF o DXF. Solo Administrador." />
         <CapRow ok={true}  label="Migrar modelo renombrado" desc="Mueve mediciones, Takt Time y Ciclos de un modelo viejo a uno nuevo cuando cambia de nombre en el Excel." />
         <CapRow ok={true}  label="Carga masiva de imágenes (Soldadura y Tuberías)" desc="Subir muchas fotos de una vez — el sistema las asocia automáticamente por plano/código." />
       </SectionCard>
@@ -199,6 +200,14 @@ function PanelAdmin() {
           <InfoRow color={C} title="🗑 Borrar ciclos puntuales" desc="Takt Time → pestaña Ciclos → botón 🗑 por fila para un ciclo individual, o '🗑 Borrar ciclos de esta cap.' para todos los de ese modelo+capacidad." />
           <InfoRow color={C} title="🗑 Borrar modelo+capacidad completo" desc="Takt Time → pestaña Ciclos → 🗑 junto a los desplegables de Modelo/Cap — borra catálogo, mediciones, ciclos y Takt de esa combinación puntual." />
         </div>
+      </SectionCard>
+
+      <SectionCard icon="🗺️" title="Layout de planta (solo Administrador)">
+        <InfoRow color={C} title="Dibujar" desc="Herramientas: línea/conector (continua, punteada o trazo y punto; grosor y color), rectángulo, zona y pasillo. Cada punto de la cuadrícula vale 1 m; con 'Largo exacto' o en 'Medida de cada tramo' se escribe la medida que haga falta (ej: 1,78). 'Ajuste 1 m' y 'Ortogonal' se prenden y apagan arriba." />
+        <InfoRow color={C} title="Símbolos" desc="Baúl con buscador por categoría (estructura, seguridad, producción, almacenaje y servicios): columnas, puertas, salidas, extintores, máquinas, estanterías, etc. Se mueven arrastrando y se les cambia nombre, tamaño y rotación en Propiedades." />
+        <InfoRow color={C} title="Recorridos y distancias" desc="'Punto de interés' marca un lugar (ej: OMS-2). 'Recorrido' calcula el camino más corto por los pasillos entre dos elementos (distancia, giros y tiempo a pie) y se puede guardar. 'Medir' da la distancia centro a centro y borde a borde." />
+        <InfoRow color={C} title="Plano de fondo" desc="Pestaña Fondo: subís un plano o foto desde arriba, marcás dos puntos de una distancia conocida y 'Calibrar' ajusta la escala para calcar encima." />
+        <InfoRow color={C} title="Exportar" desc="PDF (A4 o A3, con cajetín y escala) y DXF para CAD, en metros y con capas. El layout se guarda solo en Firestore (config/layout_planta)." />
       </SectionCard>
 
       <SectionCard icon="📎" title="Visualizadores (PDF de montaje)">
