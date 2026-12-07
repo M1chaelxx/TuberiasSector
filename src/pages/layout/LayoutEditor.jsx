@@ -126,7 +126,8 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
   const [rectModo, setRectModo] = useState('linea')
   const [capasOff, setCapasOff] = useState({})
   const [tab, setTab] = useState('props')
-  const [cat, setCat] = useState('Todos')
+  const [abiertas, setAbiertas] = useState({})
+  const [estiloAbierto, setEstiloAbierto] = useState(false)
   const [busca, setBusca] = useState('')
   const [ruta, setRuta] = useState(null)
   const [medida, setMedida] = useState(null)
@@ -677,7 +678,10 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
   const { x: vx, y: vy, s } = view
   const paso = s >= 14 ? 1 : s >= 4 ? 5 : 10
   const tile = paso * s
-  const simsVis = SIMBOLO_IDS.filter(id => (cat === 'Todos' || SIMBOLOS[id].cat === cat) && (!busca || SIMBOLOS[id].nombre.toLowerCase().includes(busca.toLowerCase())))
+  const q = busca.trim().toLowerCase()
+  const grupos = CATEGORIAS.map(c => ({ c, ids: SIMBOLO_IDS.filter(id => SIMBOLOS[id].cat === c && (!q || SIMBOLOS[id].nombre.toLowerCase().includes(q))) })).filter(g => g.ids.length)
+  const catActiva = tool.startsWith('sym:') ? SIMBOLOS[tool.slice(4)]?.cat : null
+  const estiloVisible = estiloAbierto || tool === 'line' || tool === 'rect' || elSel?.t === 'line'
   const dirty = estado === 'sin-guardar'
   const draftPts = draft.length && cursor && ['line', 'zone', 'pasillo', 'cota'].includes(tool) ? [...draft, cursor] : draft
   const grosorPx = g => (GROSORES.find(x => x.v === g) || GROSORES[1]).px
@@ -752,22 +756,26 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       <style>{CSS}</style>
       {/* barra superior */}
       <div className="lyt-top">
-        <button className="lyt-b only-m" onClick={() => setPanelIzq(v => !v)}>☰ Herramientas</button>
-        <input className="lyt-nombre" value={doc.nombre} onChange={e => setDoc(d => ({ ...d, nombre: e.target.value }))} />
-        <button className="lyt-b" title="Deshacer" disabled={!undo.current.length} onClick={deshacer}>↶</button>
-        <button className="lyt-b" title="Rehacer" disabled={!redo.current.length} onClick={rehacer}>↷</button>
-        <button className={`lyt-b ${snapOn ? 'on' : ''}`} onClick={() => setSnapOn(v => !v)} title="Ajusta los puntos a la cuadrícula de 1 m">Ajuste 1 m</button>
-        <button className={`lyt-b ${ortho ? 'on' : ''}`} onClick={() => setOrtho(v => !v)} title="Fuerza líneas horizontales y verticales">Ortogonal</button>
-        <button className="lyt-b" onClick={() => zoomCentro(1 / 1.3)}>−</button>
-        <button className="lyt-b" onClick={() => zoomCentro(1.3)}>＋</button>
-        <button className="lyt-b" onClick={ajustarVista}>Ajustar</button>
-        <span className="lyt-grow" />
-        <span className={`lyt-estado ${dirty ? 'warn' : ''}`}>{msg || (estado === 'guardando' ? 'Guardando…' : dirty ? 'Sin guardar' : estado === 'error' ? '⚠ No se pudo guardar' : '✓ Guardado')}</span>
-        <select className="lyt-sel" value={formato} onChange={e => setFormato(e.target.value)}><option value="a4">A4</option><option value="a3">A3</option></select>
-        <button className="lyt-b" onClick={() => exportar('pdf')}>PDF</button>
-        <button className="lyt-b" onClick={() => exportar('dxf')}>DXF</button>
-        <button className="lyt-b pri" onClick={onGuardar}>💾 Guardar</button>
-        <button className="lyt-b only-m" onClick={() => setPanelDer(v => !v)}>⚙ Propiedades</button>
+        <div className="lyt-top1">
+          <button className="lyt-b only-m" onClick={() => { setPanelIzq(v => !v); setPanelDer(false) }}>☰ Herramientas</button>
+          <input className="lyt-nombre" value={doc.nombre} onChange={e => setDoc(d => ({ ...d, nombre: e.target.value }))} />
+          <button className="lyt-b only-m" onClick={() => { setPanelDer(v => !v); setPanelIzq(false) }}>⚙ Propiedades</button>
+        </div>
+        <div className="lyt-top2">
+          <button className="lyt-b" title="Deshacer" disabled={!undo.current.length} onClick={deshacer}>↶</button>
+          <button className="lyt-b" title="Rehacer" disabled={!redo.current.length} onClick={rehacer}>↷</button>
+          <button className={`lyt-b ${snapOn ? 'on' : ''}`} onClick={() => setSnapOn(v => !v)} title="Ajusta los puntos a la cuadrícula de 1 m">Ajuste 1 m</button>
+          <button className={`lyt-b ${ortho ? 'on' : ''}`} onClick={() => setOrtho(v => !v)} title="Fuerza líneas horizontales y verticales">Ortogonal</button>
+          <button className="lyt-b" onClick={() => zoomCentro(1 / 1.3)}>−</button>
+          <button className="lyt-b" onClick={() => zoomCentro(1.3)}>＋</button>
+          <button className="lyt-b" onClick={ajustarVista}>Ajustar</button>
+          <span className="lyt-grow" />
+          <span className={`lyt-estado ${dirty ? 'warn' : ''}`}>{msg || (estado === 'guardando' ? 'Guardando…' : dirty ? 'Sin guardar' : estado === 'error' ? '⚠ No se pudo guardar' : '✓ Guardado')}</span>
+          <select className="lyt-sel" value={formato} onChange={e => setFormato(e.target.value)}><option value="a4">A4</option><option value="a3">A3</option></select>
+          <button className="lyt-b" onClick={() => exportar('pdf')}>PDF</button>
+          <button className="lyt-b" onClick={() => exportar('dxf')}>DXF</button>
+          <button className="lyt-b pri" onClick={onGuardar}>💾 Guardar</button>
+        </div>
       </div>
 
       <div className="lyt-body">
@@ -793,7 +801,8 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
               <button className="lyt-c" onClick={() => { setTab('plano'); setPanelDer(true); setPanelIzq(false) }}>✎ Editar tipos</button>
             </div>
           )}
-          <div className="lyt-h">Estilo de línea</div>
+          <button className="lyt-acc-h" onClick={() => setEstiloAbierto(v => !v)}><span>{estiloVisible ? '▾' : '▸'}</span> Estilo de línea</button>
+          {estiloVisible && <>
           <div className="lyt-opc">
             {Object.entries(ESTILOS_LINEA).map(([k, v]) => (
               <button key={k} className={`lyt-c ${estilo.estilo === k ? 'on' : ''}`} onClick={() => { setEstilo(e => ({ ...e, estilo: k })); if (elSel?.t === 'line') updEl(elSel.id, { estilo: k }) }}>{v.nombre}</button>
@@ -809,23 +818,38 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
               <button key={c.v} className={`lyt-c ${estilo.color === c.v ? 'on' : ''}`} style={{ borderLeft: `10px solid ${c.v}` }} onClick={() => { setEstilo(e => ({ ...e, color: c.v })); if (elSel?.t === 'line') updEl(elSel.id, { color: c.v }) }}>{c.nombre}</button>
             ))}
           </div>
+          </>}
           <div className="lyt-h">Baúl de símbolos</div>
           <input className="lyt-busca" placeholder="Buscar símbolo…" value={busca} onChange={e => setBusca(e.target.value)} />
-          <div className="lyt-opc">
-            {['Todos', ...CATEGORIAS].map(c => <button key={c} className={`lyt-c ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>{c}</button>)}
-          </div>
-          <div className="lyt-sims">
-            {simsVis.map(id => {
-              const b = SIMBOLOS[id]
-              const k = 40 / Math.max(b.w, b.h)
-              return (
-                <button key={id} className={`lyt-sim ${tool === 'sym:' + id ? 'on' : ''}`} onClick={() => elegirHerr('sym:' + id)} title={b.nombre}>
-                  <svg width="48" height="40" viewBox="-0.5 -0.5 49 41"><g transform={`translate(${(48 - b.w * k) / 2} ${(40 - b.h * k) / 2}) scale(${k})`}><Prims base={b} el={{ x: b.w / 2, y: b.h / 2, w: b.w, h: b.h, rot: 0 }} /></g></svg>
-                  <span>{b.nombre}</span>
+          {!q && <div className="lyt-fila" style={{ gap: 5, margin: '6px 0 2px' }}>
+            <button className="lyt-c" onClick={() => setAbiertas(Object.fromEntries(CATEGORIAS.map(c => [c, true])))}>Abrir todo</button>
+            <button className="lyt-c" onClick={() => setAbiertas({})}>Cerrar todo</button>
+          </div>}
+          {!grupos.length && <div className="lyt-nota">No hay símbolos que coincidan con “{busca}”.</div>}
+          {grupos.map(g => {
+            const abierto = !!q || !!abiertas[g.c] || catActiva === g.c
+            return (
+              <div key={g.c} className="lyt-acc">
+                <button className={`lyt-acc-h ${abierto ? 'on' : ''}`} onClick={() => setAbiertas(a => ({ ...a, [g.c]: !abierto }))}>
+                  <span>{abierto ? '▾' : '▸'}</span> {g.c} <em>{g.ids.length}</em>
                 </button>
-              )
-            })}
-          </div>
+                {abierto && (
+                  <div className="lyt-sims">
+                    {g.ids.map(id => {
+                      const b = SIMBOLOS[id]
+                      const k = 40 / Math.max(b.w, b.h)
+                      return (
+                        <button key={id} className={`lyt-sim ${tool === 'sym:' + id ? 'on' : ''}`} onClick={() => elegirHerr('sym:' + id)} title={b.nombre}>
+                          <svg width="48" height="40" viewBox="-0.5 -0.5 49 41"><g transform={`translate(${(48 - b.w * k) / 2} ${(40 - b.h * k) / 2}) scale(${k})`}><Prims base={b} el={{ x: b.w / 2, y: b.h / 2, w: b.w, h: b.h, rot: 0 }} /></g></svg>
+                          <span>{b.nombre}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
 
         {/* lienzo */}
@@ -952,6 +976,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
 
         {/* propiedades */}
         <div className={`lyt-der ${panelDer ? 'open' : ''}`}>
+          <button className="lyt-cerrar" onClick={() => setPanelDer(false)} title="Cerrar">⌄</button>
           <div className="lyt-tabs">
             {[['props', 'Propiedades'], ['rutas', 'Recorridos'], ['plano', 'Leyenda y tipos'], ['fondo', 'Fondo'], ['capas', 'Capas']].map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
           </div>
@@ -1303,11 +1328,36 @@ const CSS = `
 .lyt-seg{display:inline-flex;border:1px solid #cfd6e4;border-radius:7px;overflow:hidden}
 .lyt-seg button{border:none;background:#fff;padding:5px 8px;font-size:11.5px;cursor:pointer}
 .lyt-seg button.on{background:#1a73e8;color:#fff}
+.lyt-top1,.lyt-top2{display:contents}
+.lyt-acc{border:1px solid #dde3ee;border-radius:8px;margin-top:5px;overflow:hidden}
+.lyt-acc-h{display:flex;align-items:center;gap:7px;width:100%;border:none;background:#f3f5f9;padding:8px 9px;font-size:12.5px;font-weight:700;color:#1d2433;cursor:pointer;text-align:left;border-radius:8px}
+.lyt-acc-h.on{background:#e8f0fe;color:#1a56b0;border-radius:8px 8px 0 0}
+.lyt-acc-h span{width:12px;color:#667}
+.lyt-acc-h em{margin-left:auto;font-style:normal;font-weight:600;font-size:11px;color:#778;background:#fff;border-radius:10px;padding:1px 7px}
+.lyt-acc .lyt-sims{margin:0;padding:6px}
+.lyt-izq > .lyt-acc-h{margin-top:12px;background:none;padding:2px 0;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#667}
+.lyt-cerrar{display:none}
 .only-m{display:none}
 @media (max-width:900px){
+  .lyt-top{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:5px;padding:5px 8px}
+  .lyt-top1{display:flex;gap:6px;align-items:center}
+  .lyt-top1 .lyt-nombre{flex:1;min-width:0;max-width:none}
+  .lyt-top2{display:flex;gap:6px;align-items:center;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;scrollbar-width:none}
+  .lyt-top2::-webkit-scrollbar{display:none}
+  .lyt-top2 > *{flex-shrink:0}
+  .lyt-grow{display:none}
+  .lyt-b{min-height:34px}
+  .lyt-c{padding:6px 11px}
+  .lyt-herr{grid-template-columns:1fr 1fr}
+  .lyt-t{padding:8px 6px;font-size:12px;gap:5px;line-height:1.2}
+  .lyt-der{top:auto !important;left:0;right:0;width:auto !important;max-height:52%;border-left:none;border-top:1px solid #c5cddc;border-radius:14px 14px 0 0;box-shadow:0 -4px 16px #0003}
+  .lyt-cerrar{display:block;position:sticky;top:0;z-index:3;margin:0 auto;width:44px;height:16px;border:none;background:#fff;border-radius:14px 14px 0 0;cursor:pointer;color:#99a;font-size:14px;line-height:12px;text-align:center}
+  .lyt-pan{padding-bottom:24px}
+  .lyt-tabs{top:16px}
+  .lyt-draftbar{bottom:40px}
   .only-m{display:inline-block}
   .lyt-izq,.lyt-der{position:absolute;top:0;bottom:0;z-index:20;display:none;box-shadow:0 0 12px #0004}
-  .lyt-izq{left:0;width:230px}.lyt-der{right:0;width:300px}
+  .lyt-izq{left:0;width:280px;max-width:90%}.lyt-der{right:0;width:300px}
   .lyt-izq.open,.lyt-der.open{display:block}
   .lyt-body{position:relative}
   .lyt-ayuda{max-width:80%}

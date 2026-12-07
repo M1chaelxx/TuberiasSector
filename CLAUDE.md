@@ -60,6 +60,12 @@ zip -r "$SCRATCHPAD/TubySol_${VER}_dist.zip" dist/
 
 ## Versión actual
 
+V320 — Layout de planta: baúl de símbolos desplegable por categoría y pantalla de celular más cómoda:
+- Pedido: (1) revisar cómo se ajusta en celular (se veía apretado); (2) que las figuras no sean una lista corrida sino desplegable
+- **Baúl en acordeón**: una cabecera por categoría (Estructura, Seguridad, Producción, Almacenaje, Logística, Oficina, Servicios, Calidad, Señales) con la cantidad de símbolos; se abre/cierra al tocarla, hay "Abrir todo / Cerrar todo", al buscar se muestran abiertas solo las categorías con coincidencias y la categoría del símbolo elegido queda abierta. Reemplaza los chips de categoría. "Estilo de línea" también es desplegable (se abre sola con Línea/Rectángulo o con una línea seleccionada)
+- **Celular (≤900 px)**: la barra superior pasó de 4 filas a 2 (☰ Herramientas · nombre · ⚙ Propiedades y debajo una tira con deslizamiento lateral: deshacer, ajuste, zoom, PDF, DXF, Guardar); las Propiedades ahora son una **hoja inferior** (máx. 52 % del alto, con barra para cerrar) para ver el dibujo mientras se edita; el panel de herramientas usa 2 columnas y botones más altos (34 px) para el dedo. En escritorio no cambia nada
+- Verificado en Chromium con viewport de celular (390×780, táctil): barra, panel de herramientas, acordeón, búsqueda y hoja de propiedades; y en escritorio. No se probó en una tablet/celular físico
+
 V319 — Layout de planta: selección múltiple, alinear/distribuir, copiar en fila, bloquear, leyenda y notas, tipos de zona editables y baúl ampliado:
 - Pedido (tras ver las ideas de mejora 2D): "copiar filas", "alinear y distribuir", "bloquear un elemento", "leyendas y notas", "extender más el baúl" y "que el Tipo de zona sea editable". Quedaron para después: alertas de pasillo angosto, diagrama de recorridos con veces por turno, importar DXF, comparar pestañas y los demás de la lista
 - **Selección múltiple** (herramienta ☑): tocar suma/saca, arrastrar sobre vacío dibuja un recuadro que suma lo que queda adentro (los bloqueados no se suman por recuadro), arrastrar un elegido mueve todo el grupo, "Todo / + Iguales / Ninguno"; Shift+clic en Seleccionar también suma. Con dos dedos se sigue moviendo/ampliando la vista. Escape limpia, Supr borra (pide confirmar si son varios)
@@ -773,4 +779,4 @@ Nota: si se detectan más pérdidas de funcionalidad tras futuros refactors, com
 ## Convención de versiones
 
 Incrementar el número de versión (V###) en cada commit significativo.
-Siguiente versión a usar: **V320**.
+Siguiente versión a usar: **V321**.
