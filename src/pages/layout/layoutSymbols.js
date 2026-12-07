@@ -20,7 +20,7 @@ function arco(cx, cy, r, a0, a1, n = 10) {
   return pts
 }
 
-export const CATEGORIAS = ['Estructura', 'Seguridad', 'Producción', 'Almacenaje', 'Servicios']
+export const CATEGORIAS = ['Estructura', 'Seguridad', 'Producción', 'Almacenaje', 'Logística', 'Oficina', 'Servicios', 'Calidad', 'Señales']
 
 export const SIMBOLOS = {
   // ---- Estructura
@@ -69,6 +69,89 @@ export const SIMBOLOS = {
   palet: { nombre: 'Palet', cat: 'Almacenaje', w: 1.2, h: 1, capa: 'ALMACEN', prims: [R(0, 0, 1.2, 1), L(0, 0.33, 1.2, 0.33), L(0, 0.66, 1.2, 0.66)] },
   contenedor: { nombre: 'Contenedor', cat: 'Almacenaje', w: 1.2, h: 0.8, capa: 'ALMACEN', prims: [R(0, 0, 1.2, 0.8), R(0.1, 0.1, 1, 0.6)] },
   pulmon: { nombre: 'Zona pulmón', cat: 'Almacenaje', w: 3, h: 2, capa: 'ALMACEN', prims: [R(0, 0, 3, 2, { dash: true }), T(1.5, 1.1, 'PULMÓN', 0.35)] },
+
+  // ================= V319: baúl ampliado =================
+  // ---- Estructura
+  columna_redonda: { nombre: 'Columna redonda', cat: 'Estructura', w: 0.6, h: 0.6, capa: 'SIMBOLOS', prims: [C(0.3, 0.3, 0.3, { fill: INK })] },
+  pared: { nombre: 'Pared (tramo)', cat: 'Estructura', w: 3, h: 0.2, capa: 'SIMBOLOS', prims: [R(0, 0, 3, 0.2, { fill: INK })] },
+  puerta_doble: {
+    nombre: 'Puerta doble', cat: 'Estructura', w: 2, h: 1, capa: 'PUERTAS',
+    prims: [L(0, 1, 2, 1, { color: '#2e7d32' }), L(0, 1, 0, 0, { color: '#2e7d32' }), L(2, 1, 2, 0, { color: '#2e7d32' }), P(arco(0, 1, 1, -90, 0), { color: '#2e7d32', dash: true }), P(arco(2, 1, 1, 180, 270), { color: '#2e7d32', dash: true })],
+  },
+  puerta_corrediza: { nombre: 'Puerta corrediza', cat: 'Estructura', w: 1.8, h: 0.3, capa: 'PUERTAS', prims: [R(0, 0, 0.9, 0.12, { fill: '#cfd8dc', color: '#2e7d32' }), R(0.9, 0.18, 0.9, 0.12, { fill: '#cfd8dc', color: '#2e7d32' })] },
+  rampa: { nombre: 'Rampa', cat: 'Estructura', w: 3, h: 1.5, capa: 'SIMBOLOS', prims: [R(0, 0, 3, 1.5), L(0, 0, 3, 0.75), L(0, 1.5, 3, 0.75), P([[2.3, 0.45], [2.8, 0.75], [2.3, 1.05]])] },
+  montacarga: { nombre: 'Montacarga / ascensor', cat: 'Estructura', w: 2, h: 2, capa: 'SIMBOLOS', prims: [R(0, 0, 2, 2), L(0, 0, 2, 2), L(2, 0, 0, 2), T(1, 1.1, 'MC', 0.4)] },
+  nivel: { nombre: 'Desnivel / escalón', cat: 'Estructura', w: 2, h: 0.5, capa: 'SIMBOLOS', prims: [R(0, 0, 2, 0.5, { dash: true }), L(0, 0.17, 2, 0.17), L(0, 0.33, 2, 0.33)] },
+  // ---- Seguridad
+  lavaojos: { nombre: 'Lavaojos / ducha', cat: 'Seguridad', w: 0.7, h: 0.7, capa: 'SEGURIDAD', prims: [R(0, 0, 0.7, 0.7, { fill: '#2e7d32', color: '#2e7d32' }), C(0.35, 0.35, 0.18, { fill: '#ffffff', color: '#ffffff' }), C(0.35, 0.35, 0.07, { fill: '#2e7d32', color: '#2e7d32' })] },
+  pulsador: { nombre: 'Pulsador de alarma', cat: 'Seguridad', w: 0.5, h: 0.5, capa: 'SEGURIDAD', prims: [R(0, 0, 0.5, 0.5, { fill: '#e53935', color: '#e53935' }), C(0.25, 0.25, 0.14, { fill: '#ffffff', color: '#ffffff' })] },
+  sirena: { nombre: 'Sirena / alarma', cat: 'Seguridad', w: 0.6, h: 0.6, capa: 'SEGURIDAD', prims: [C(0.3, 0.3, 0.3, { fill: '#e53935', color: '#e53935' }), P(arco(0.3, 0.3, 0.18, 200, 340, 6), { color: '#ffffff' })] },
+  peligro: { nombre: 'Señal de peligro', cat: 'Seguridad', w: 0.8, h: 0.7, capa: 'SEGURIDAD', prims: [P([[0.4, 0.02], [0.78, 0.68], [0.02, 0.68]], { fill: '#fdd835' }), T(0.4, 0.56, '!', 0.4)] },
+  epp: { nombre: 'EPP obligatorio', cat: 'Seguridad', w: 0.7, h: 0.7, capa: 'SEGURIDAD', prims: [C(0.35, 0.35, 0.35, { fill: '#1a73e8', color: '#1a73e8' }), T(0.35, 0.44, 'EPP', 0.24, { color: '#ffffff' })] },
+  prohibido: { nombre: 'Prohibido', cat: 'Seguridad', w: 0.7, h: 0.7, capa: 'SEGURIDAD', prims: [C(0.35, 0.35, 0.33, { fill: '#ffffff', color: '#e53935' }), L(0.12, 0.58, 0.58, 0.12, { color: '#e53935' })] },
+  camara: { nombre: 'Cámara de seguridad', cat: 'Seguridad', w: 0.6, h: 0.5, capa: 'SEGURIDAD', prims: [R(0, 0.1, 0.4, 0.3, { fill: INK }), P([[0.4, 0.25], [0.6, 0.08], [0.6, 0.42]], { fill: INK })] },
+  kit_derrame: { nombre: 'Kit antiderrame', cat: 'Seguridad', w: 0.8, h: 0.6, capa: 'SEGURIDAD', prims: [R(0, 0, 0.8, 0.6, { fill: '#fdd835' }), T(0.4, 0.4, 'KD', 0.3)] },
+  camilla: { nombre: 'Camilla', cat: 'Seguridad', w: 1.9, h: 0.6, capa: 'SEGURIDAD', prims: [R(0, 0, 1.9, 0.6), R(0.1, 0.1, 0.35, 0.4), L(0.5, 0.3, 1.8, 0.3)] },
+  // ---- Producción
+  soldadora: { nombre: 'Soldadora', cat: 'Producción', w: 1.6, h: 1.2, capa: 'PUESTOS', prims: [R(0, 0, 1.6, 1.2), P([[0.95, 0.12], [0.55, 0.65], [0.8, 0.65], [0.65, 1.08], [1.1, 0.5], [0.85, 0.5]], { fill: '#fdd835' })] },
+  curvadora: { nombre: 'Curvadora de caño', cat: 'Producción', w: 2.2, h: 1.6, capa: 'PUESTOS', prims: [R(0, 0, 2.2, 1.6), C(0.8, 0.8, 0.5), C(0.8, 0.8, 0.12), L(1.3, 0.8, 2.1, 0.8)] },
+  cortadora: { nombre: 'Cortadora de caño', cat: 'Producción', w: 2.5, h: 1, capa: 'PUESTOS', prims: [R(0, 0, 2.5, 1), C(1.5, 0.5, 0.3), L(0.2, 0.5, 1.2, 0.5), L(1.8, 0.5, 2.3, 0.5)] },
+  horno: { nombre: 'Horno / estufa', cat: 'Producción', w: 2, h: 1.6, capa: 'PUESTOS', prims: [R(0, 0, 2, 1.6), R(0.2, 0.2, 0.7, 0.5), R(1.1, 0.2, 0.7, 0.5), R(0.2, 0.9, 0.7, 0.5), R(1.1, 0.9, 0.7, 0.5)] },
+  prensa: { nombre: 'Prensa', cat: 'Producción', w: 1.4, h: 1.4, capa: 'PUESTOS', prims: [R(0, 0, 1.4, 1.4), R(0.45, 0.45, 0.5, 0.5, { fill: '#cfd8dc' }), L(0.7, 0.1, 0.7, 0.45)] },
+  robot: { nombre: 'Robot / brazo', cat: 'Producción', w: 1.6, h: 1.6, capa: 'PUESTOS', prims: [C(0.8, 0.8, 0.8), C(0.8, 0.8, 0.22, { fill: '#cfd8dc' }), L(0.8, 0.8, 1.45, 0.4), C(1.45, 0.4, 0.1, { fill: INK })] },
+  prueba_fuga: { nombre: 'Prueba de fuga', cat: 'Producción', w: 2, h: 1.5, capa: 'PUESTOS', prims: [R(0, 0, 2, 1.5), T(1, 0.9, 'FUGA', 0.35)] },
+  compresor: { nombre: 'Compresor', cat: 'Producción', w: 1.4, h: 0.9, capa: 'PUESTOS', prims: [R(0, 0, 1.4, 0.9), C(0.45, 0.45, 0.3), R(0.9, 0.2, 0.4, 0.5)] },
+  bomba_vacio: { nombre: 'Bomba de vacío', cat: 'Producción', w: 1, h: 0.8, capa: 'PUESTOS', prims: [R(0, 0, 1, 0.8), T(0.5, 0.55, 'V', 0.4)] },
+  mesa_giratoria: { nombre: 'Mesa giratoria', cat: 'Producción', w: 2, h: 2, capa: 'PUESTOS', prims: [C(1, 1, 1), C(1, 1, 0.12, { fill: INK }), L(1, 1, 1, 0.1), L(1, 1, 1.7, 1.7), L(1, 1, 0.3, 1.7)] },
+  puesto_sentado: { nombre: 'Puesto sentado', cat: 'Producción', w: 1.6, h: 1.3, capa: 'PUESTOS', prims: [R(0, 0, 1.6, 0.8), C(0.8, 1.05, 0.22)] },
+  linea_montaje: { nombre: 'Línea de montaje', cat: 'Producción', w: 6, h: 1.2, capa: 'PUESTOS', prims: [R(0, 0, 6, 1.2), L(0, 0.6, 6, 0.6, { dash: true }), ...[1, 2, 3, 4, 5].map(i => L(i, 0, i, 1.2))] },
+  carro_herr: { nombre: 'Carro de herramientas', cat: 'Producción', w: 0.8, h: 0.6, capa: 'PUESTOS', prims: [R(0, 0, 0.8, 0.6), L(0, 0.2, 0.8, 0.2), L(0, 0.4, 0.8, 0.4)] },
+  // ---- Almacenaje
+  estanteria_doble: { nombre: 'Estantería doble', cat: 'Almacenaje', w: 3, h: 1.4, capa: 'ALMACEN', prims: [R(0, 0, 3, 0.65), R(0, 0.75, 3, 0.65), L(1, 0, 1, 0.65), L(2, 0, 2, 0.65), L(1, 0.75, 1, 1.4), L(2, 0.75, 2, 1.4)] },
+  gondola: { nombre: 'Góndola', cat: 'Almacenaje', w: 2, h: 0.6, capa: 'ALMACEN', prims: [R(0, 0, 2, 0.6), L(0, 0.3, 2, 0.3), L(1, 0, 1, 0.6)] },
+  tambor: { nombre: 'Tambor', cat: 'Almacenaje', w: 0.6, h: 0.6, capa: 'ALMACEN', prims: [C(0.3, 0.3, 0.3), C(0.3, 0.3, 0.2)] },
+  jaula: { nombre: 'Jaula / contenedor', cat: 'Almacenaje', w: 1.2, h: 1.2, capa: 'ALMACEN', prims: [R(0, 0, 1.2, 1.2), L(0, 0, 1.2, 1.2), L(1.2, 0, 0, 1.2)] },
+  caja: { nombre: 'Caja', cat: 'Almacenaje', w: 0.6, h: 0.4, capa: 'ALMACEN', prims: [R(0, 0, 0.6, 0.4), L(0, 0.13, 0.6, 0.13)] },
+  pila_cajas: { nombre: 'Pila de cajas', cat: 'Almacenaje', w: 1.2, h: 0.8, capa: 'ALMACEN', prims: [R(0, 0, 0.6, 0.4), R(0.6, 0, 0.6, 0.4), R(0, 0.4, 0.6, 0.4), R(0.6, 0.4, 0.6, 0.4)] },
+  contenedor_mar: { nombre: 'Contenedor marítimo', cat: 'Almacenaje', w: 6, h: 2.4, capa: 'ALMACEN', prims: [R(0, 0, 6, 2.4), ...[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5].map(i => L(i, 0, i, 2.4, { color: '#b0bec5' })), T(3, 1.4, 'CONTENEDOR', 0.5)] },
+  // ---- Logística
+  autoelevador: { nombre: 'Autoelevador', cat: 'Logística', w: 2.6, h: 1.2, capa: 'LOGISTICA', prims: [R(0, 0.1, 1.6, 1), R(1.6, 0.15, 1, 0.1, { fill: INK }), R(1.6, 0.95, 1, 0.1, { fill: INK }), R(0.2, 0.3, 0.8, 0.6, { fill: '#cfd8dc' })] },
+  zorra: { nombre: 'Zorra manual', cat: 'Logística', w: 1.6, h: 0.6, capa: 'LOGISTICA', prims: [R(0, 0.05, 1.3, 0.1, { fill: INK }), R(0, 0.45, 1.3, 0.1, { fill: INK }), L(1.3, 0.1, 1.6, 0.3), L(1.3, 0.5, 1.6, 0.3)] },
+  apilador: { nombre: 'Apilador', cat: 'Logística', w: 1.2, h: 2.2, capa: 'LOGISTICA', prims: [R(0, 0, 1.2, 1), R(0.1, 1, 0.1, 1.2, { fill: INK }), R(1, 1, 0.1, 1.2, { fill: INK })] },
+  tren_logistico: { nombre: 'Tren logístico', cat: 'Logística', w: 4, h: 0.9, capa: 'LOGISTICA', prims: [R(0, 0, 1.2, 0.9), R(1.4, 0.05, 1.2, 0.8), R(2.8, 0.05, 1.2, 0.8), L(1.2, 0.45, 1.4, 0.45), L(2.6, 0.45, 2.8, 0.45)] },
+  agv: { nombre: 'AGV (robot de transporte)', cat: 'Logística', w: 1.1, h: 0.8, capa: 'LOGISTICA', prims: [R(0, 0, 1.1, 0.8), T(0.55, 0.52, 'AGV', 0.3)] },
+  muelle: { nombre: 'Muelle de carga', cat: 'Logística', w: 3.5, h: 1.2, capa: 'LOGISTICA', prims: [R(0, 0, 3.5, 1.2, { dash: true }), T(1.75, 0.75, 'MUELLE', 0.4)] },
+  camion: { nombre: 'Camión', cat: 'Logística', w: 8, h: 2.5, capa: 'LOGISTICA', prims: [R(0, 0, 6.2, 2.5), R(6.3, 0.3, 1.7, 1.9, { fill: '#cfd8dc' }), C(1.2, 2.5, 0.35, { fill: INK }), C(5, 2.5, 0.35, { fill: INK })] },
+  bascula: { nombre: 'Báscula', cat: 'Logística', w: 2, h: 2, capa: 'LOGISTICA', prims: [R(0, 0, 2, 2), R(0.2, 0.2, 1.6, 1.6, { dash: true }), T(1, 1.15, 'KG', 0.5)] },
+  carga: { nombre: 'Zona de carga/descarga', cat: 'Logística', w: 3, h: 2, capa: 'LOGISTICA', prims: [R(0, 0, 3, 2, { dash: true }), T(1.5, 1.15, 'CARGA', 0.4)] },
+  // ---- Oficina
+  escritorio: { nombre: 'Escritorio', cat: 'Oficina', w: 1.4, h: 1.1, capa: 'OFICINA', prims: [R(0, 0, 1.4, 0.7), R(0.5, 0.1, 0.4, 0.3), C(0.7, 0.9, 0.2)] },
+  silla: { nombre: 'Silla', cat: 'Oficina', w: 0.5, h: 0.5, capa: 'OFICINA', prims: [C(0.25, 0.25, 0.22), L(0.05, 0.05, 0.45, 0.05)] },
+  mesa_reunion: { nombre: 'Mesa de reunión', cat: 'Oficina', w: 3.2, h: 1.6, capa: 'OFICINA', prims: [R(0.3, 0.4, 2.6, 0.8), ...[0.7, 1.5, 2.3].flatMap(x => [C(x, 0.18, 0.15), C(x, 1.42, 0.15)])] },
+  armario: { nombre: 'Armario / archivo', cat: 'Oficina', w: 1, h: 0.5, capa: 'OFICINA', prims: [R(0, 0, 1, 0.5), L(0.5, 0, 0.5, 0.5), L(0, 0, 1, 0.5, { color: '#b0bec5' })] },
+  impresora: { nombre: 'Impresora', cat: 'Oficina', w: 0.6, h: 0.5, capa: 'OFICINA', prims: [R(0, 0.1, 0.6, 0.4), R(0.1, 0, 0.4, 0.15)] },
+  pizarra: { nombre: 'Pizarra / tablero visual', cat: 'Oficina', w: 1.5, h: 0.12, capa: 'OFICINA', prims: [R(0, 0, 1.5, 0.12, { fill: '#e3f2fd' })] },
+  computadora: { nombre: 'Computadora', cat: 'Oficina', w: 0.6, h: 0.5, capa: 'OFICINA', prims: [R(0.1, 0, 0.4, 0.3), R(0.2, 0.3, 0.2, 0.08), R(0.05, 0.38, 0.5, 0.12)] },
+  // ---- Servicios
+  vestuario: { nombre: 'Vestuario', cat: 'Servicios', w: 3, h: 2, capa: 'SIMBOLOS', prims: [R(0, 0, 3, 2), R(0.2, 1.4, 2.6, 0.3), T(1.5, 0.9, 'VESTUARIO', 0.28)] },
+  lockers: { nombre: 'Lockers / taquillas', cat: 'Servicios', w: 2, h: 0.5, capa: 'SIMBOLOS', prims: [R(0, 0, 2, 0.5), ...[0.4, 0.8, 1.2, 1.6].map(i => L(i, 0, i, 0.5))] },
+  enfermeria: { nombre: 'Enfermería', cat: 'Servicios', w: 3, h: 2.5, capa: 'SIMBOLOS', prims: [R(0, 0, 3, 2.5), L(1.5, 0.6, 1.5, 1.6, { color: '#43a047' }), L(1, 1.1, 2, 1.1, { color: '#43a047' })] },
+  bebedero: { nombre: 'Bebedero', cat: 'Servicios', w: 0.5, h: 0.5, capa: 'SIMBOLOS', prims: [C(0.25, 0.25, 0.25, { fill: '#e3f2fd' }), T(0.25, 0.34, 'B', 0.28)] },
+  lavamanos: { nombre: 'Lavamanos', cat: 'Servicios', w: 0.8, h: 0.5, capa: 'SIMBOLOS', prims: [R(0, 0, 0.8, 0.5), C(0.4, 0.28, 0.16)] },
+  cocina: { nombre: 'Cocina / kitchenette', cat: 'Servicios', w: 2.5, h: 1.2, capa: 'SIMBOLOS', prims: [R(0, 0, 2.5, 1.2), C(0.45, 0.4, 0.15), C(1, 0.4, 0.15), R(1.5, 0.2, 0.7, 0.5)] },
+  expendedora: { nombre: 'Máquina expendedora', cat: 'Servicios', w: 0.9, h: 0.8, capa: 'SIMBOLOS', prims: [R(0, 0, 0.9, 0.8), R(0.1, 0.1, 0.5, 0.6, { fill: '#e3f2fd' }), T(0.75, 0.45, 'E', 0.2)] },
+  sala_reunion: { nombre: 'Sala de reuniones', cat: 'Servicios', w: 5, h: 4, capa: 'SIMBOLOS', prims: [R(0, 0, 5, 4), R(1, 1.3, 3, 1.4), T(2.5, 3.5, 'REUNIONES', 0.3)] },
+  // ---- Calidad
+  inspeccion: { nombre: 'Mesa de inspección', cat: 'Calidad', w: 2, h: 1, capa: 'CALIDAD', prims: [R(0, 0, 2, 1), C(1.4, 0.5, 0.25), L(1.58, 0.68, 1.8, 0.9)] },
+  metrologia: { nombre: 'Metrología', cat: 'Calidad', w: 2, h: 1.2, capa: 'CALIDAD', prims: [R(0, 0, 2, 1.2), T(1, 0.75, 'METROL.', 0.3)] },
+  retencion: { nombre: 'Zona de retención', cat: 'Calidad', w: 3, h: 2, capa: 'CALIDAD', prims: [R(0, 0, 3, 2, { dash: true, color: '#e53935' }), T(1.5, 1.15, 'RETENCIÓN', 0.35, { color: '#e53935' })] },
+  cuarentena: { nombre: 'Cuarentena / rechazo', cat: 'Calidad', w: 3, h: 2, capa: 'CALIDAD', prims: [R(0, 0, 3, 2, { dash: true, color: '#fb8c00' }), T(1.5, 1.15, 'CUARENTENA', 0.32, { color: '#fb8c00' })] },
+  // ---- Señales
+  flecha: { nombre: 'Flecha de sentido', cat: 'Señales', w: 1.5, h: 0.7, capa: 'SENALES', prims: [P([[0, 0.25], [1, 0.25], [1, 0.05], [1.5, 0.35], [1, 0.65], [1, 0.45], [0, 0.45]], { fill: '#1a73e8', color: '#1a73e8' })] },
+  flecha_doble: { nombre: 'Flecha doble sentido', cat: 'Señales', w: 2, h: 0.7, capa: 'SENALES', prims: [P([[0, 0.35], [0.4, 0.05], [0.4, 0.25], [1.6, 0.25], [1.6, 0.05], [2, 0.35], [1.6, 0.65], [1.6, 0.45], [0.4, 0.45], [0.4, 0.65]], { fill: '#1a73e8', color: '#1a73e8' })] },
+  peatonal: { nombre: 'Cruce peatonal', cat: 'Señales', w: 2, h: 1, capa: 'SENALES', prims: [...[0, 0.4, 0.8, 1.2, 1.6].map(x => R(x, 0, 0.3, 1, { fill: '#fdd835', color: '#fdd835' }))] },
+  alto: { nombre: 'Alto / STOP', cat: 'Señales', w: 0.8, h: 0.8, capa: 'SENALES', prims: [P([[0.25, 0], [0.55, 0], [0.8, 0.25], [0.8, 0.55], [0.55, 0.8], [0.25, 0.8], [0, 0.55], [0, 0.25]], { fill: '#e53935', color: '#e53935' }), T(0.4, 0.5, 'STOP', 0.2, { color: '#ffffff' })] },
+  velocidad: { nombre: 'Velocidad máxima', cat: 'Señales', w: 0.7, h: 0.7, capa: 'SENALES', prims: [C(0.35, 0.35, 0.35, { fill: '#ffffff', color: '#e53935' }), T(0.35, 0.45, '10', 0.3)] },
 }
 
 export const SIMBOLO_IDS = Object.keys(SIMBOLOS)
@@ -130,4 +213,36 @@ export function simFiguras(el) {
     else if (p.k === 'text') out.push({ k: 'text', p: f(p.x, p.y), t: p.t, size: p.size * sc, color: p.color })
   }
   return out
+}
+
+
+// ---------------------------------------------------------------- tipos de zona editables
+// Cada layout puede tener su propia lista (doc.tiposZona). Si no la tiene se usan los de fábrica.
+// "pasillo" no se edita (los recorridos dependen de él) y "otro" no se puede borrar.
+export function tiposZonaDe(doc) {
+  const t = doc && doc.tiposZona
+  if (!t || typeof t !== 'object') return TIPOS_ZONA
+  return { ...t, pasillo: TIPOS_ZONA.pasillo, otro: t.otro || TIPOS_ZONA.otro }
+}
+export const tipoZonaDe = (tipos, k) => tipos[k] || tipos.otro || TIPOS_ZONA.otro
+
+// Datos de la leyenda: tipos de zona usados y símbolos usados (con cantidad)
+export function datosLeyenda(doc) {
+  const tipos = tiposZonaDe(doc)
+  const els = (doc && doc.elementos) || []
+  const zonas = []
+  const vistas = new Set()
+  for (const e of els) {
+    if (e.t !== 'zone') continue
+    const k = tipos[e.tipo] ? e.tipo : 'otro'
+    if (vistas.has(k)) continue
+    vistas.add(k)
+    zonas.push({ id: k, nombre: tipos[k].nombre, color: tipos[k].color, pasillo: k === 'pasillo' })
+  }
+  const cuenta = {}
+  for (const e of els) if (e.t === 'sym' && SIMBOLOS[e.simbolo]) cuenta[e.simbolo] = (cuenta[e.simbolo] || 0) + 1
+  const simbolos = Object.keys(cuenta)
+    .sort((a, b) => SIMBOLOS[a].nombre.localeCompare(SIMBOLOS[b].nombre, 'es'))
+    .map(id => ({ id, nombre: SIMBOLOS[id].nombre, n: cuenta[id] }))
+  return { zonas, simbolos }
 }

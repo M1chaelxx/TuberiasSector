@@ -247,3 +247,16 @@ export function calcRecorrido(elementos, A, B) {
   fin.push(limpio[limpio.length - 1])
   return { pts: fin, largo: polyLen(fin, false), giros }
 }
+
+// Mueve un elemento (cualquier tipo) dx, dy metros
+export function trasladar(e, dx, dy) {
+  const r = v => Math.round(v * 1000) / 1000
+  if (e.pts) return { ...e, pts: e.pts.map(([x, y]) => [r(x + dx), r(y + dy)]) }
+  if (e.a) return { ...e, a: [r(e.a[0] + dx), r(e.a[1] + dy)], b: [r(e.b[0] + dx), r(e.b[1] + dy)] }
+  return { ...e, x: r(e.x + dx), y: r(e.y + dy) }
+}
+
+// Caja que contiene a varios elementos
+export function cajaDeVarios(els) {
+  return cajaTotal(els, null)
+}

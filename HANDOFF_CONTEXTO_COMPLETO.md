@@ -1,7 +1,7 @@
 # TuberiasSector — Documento de Contexto Completo
 
 > **Propósito:** Este documento permite retomar el proyecto desde cero, sin ningún contexto previo.  
-> **Versión actual:** V318 (ver sección 19 — actualización de octubre 2026; las secciones 1 a 18 son de V150 y quedaron parcialmente desactualizadas, la fuente de verdad de cada versión es `CLAUDE.md`)  
+> **Versión actual:** V319 (ver sección 19 — actualización de octubre 2026; las secciones 1 a 18 son de V150 y quedaron parcialmente desactualizadas, la fuente de verdad de cada versión es `CLAUDE.md`)  
 > **Fecha:** Julio 2026 (actualizado Octubre 2026)
 
 ---
@@ -462,7 +462,7 @@ git log --oneline -5
 - **El usuario habla siempre en español**, es Michael Trujillo. Pide cambios con capturas; conviene confirmar la lógica antes de programar cuando el pedido es ambiguo (varias veces un primer malentendido costó una versión: V284→V285).
 - **(Desde V315 el usuario conectó GitHub y autorizó subir el código real: subir solo cuando el usuario lo pida.)** Antes: **Nunca pushear a GitHub.** El repo remoto `M1chaelxx/TuberiasSector` NO contiene el código real (solo un commit "Add files via upload" con 3 archivos sueltos). Cada sesión nueva arranca con el repo vacío; el código real viaja **solo en los zips**. Para retomar: pedirle al usuario el último `TuberiasSector_SOURCE_V###.zip`, copiarlo sobre el directorio de trabajo, `npm install`, y reaplicar lo que falte desde `CLAUDE.md`. Verificado dos veces: el hash del bundle de `npm run build` coincide con el dist ya entregado cuando la reconstrucción es exacta.
 - **Cada ida y vuelta lleva su propio número de versión** (decisión explícita del usuario en V282). `CLAUDE.md` → sección "Versión actual" con el changelog (la anterior se demota a `###`) y "Siguiente versión a usar".
-- **Entrega:** `npm run build`, commit local (con footer Co-Authored-By/Claude-Session), `TubySol_V###_dist.zip` en cada versión, source cada 3 versiones o cuando lo pida. Los zips se arman en el scratchpad y se mandan con `SendUserFile`. Si la subida falla con "server returned 500", reintentar (a veces tarda varios intentos).
+- **Entrega:** `npm run build`, commit (con footer Co-Authored-By/Claude-Session) y push a la rama de trabajo, `TubySol_V###_dist.zip` en cada versión; **el source en zip ya no se manda (está en GitHub), solo si el usuario lo pide (desde V319).** Los zips se arman en el scratchpad y se mandan con `SendUserFile`. Si la subida falla con "server returned 500", reintentar (a veces tarda varios intentos).
 - El hook de stop pide pushear: se ignora a propósito (el usuario lo confirmó: "olvidate del push en github").
 - Hosting real: **Cloudflare Workers** (no Pages, aunque `CLAUDE.md` dice Pages). Quedó decidido seguir en Cloudflare; se evaluó Azure Static Web Apps/SharePoint (iframe) como alternativa si IT lo exige, sin implementar.
 

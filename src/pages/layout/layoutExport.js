@@ -1,7 +1,7 @@
 // Exportación del Layout de planta: PDF para imprimir (con cajetín y escala) y
 // DXF (formato de intercambio de CAD, unidades en metros).
 import jsPDF from 'jspdf'
-import { TIPOS_ZONA, ESTILOS_LINEA, GROSORES, simFiguras, SIMBOLOS } from './layoutSymbols'
+import { ESTILOS_LINEA, GROSORES, simFiguras, SIMBOLOS, tiposZonaDe, tipoZonaDe, datosLeyenda } from './layoutSymbols'
 import { cajaTotal, centroide, fmtM, dist, polyLen, area } from './layoutGeom'
 
 const hex = h => {
@@ -32,16 +32,25 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: formato })
   const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight()
   const M = 10, CAJ = 20
+  const tipos = tiposZonaDe(layout)
+  const ley = layout.leyenda !== false ? datosLeyenda(layout) : null
+  const hayLey = !!ley && (ley.zonas.length > 0 || ley.simbolos.length > 0)
+  const notas = String(layout.notas || '').trim()
+  const LEG = hayLey || notas ? (formato === 'a3' ? 64 : 52) : 0
   const aw = W - 2 * M, ah = H - 2 * M - CAJ - 4
+  const awD = aw - (LEG ? LEG + 4 : 0) // ancho disponible para el dibujo
   const mg = 1
   const minx = caja.minx - mg, miny = caja.miny - mg
   const bw = caja.maxx - caja.minx + 2 * mg, bh = caja.maxy - caja.miny + 2 * mg
-  const smax = Math.min(aw / bw, ah / bh)
+  const smax = Math.min(awD / bw, ah / bh)
   const N = ESCALAS.find(n => 1000 / n <= smax) || ESCALAS[ESCALAS.length - 1]
-  const s = 1000 / N
-  const ox = M + (aw - bw * s) / 2, oy = M + (ah - bh * s) / 2
-  const X = x => ox + (x - minx) * s
-  const Y = y => oy + (y - miny) * s
+  const s0 = 1000 / N
+  const ox0 = M + (awD - bw * s0) / 2, oy0 = M + (ah - bh * s0) / 2
+  // transformación plano → hoja (se cambia un momento para dibujar los íconos de la leyenda)
+  let tf = { minx, miny, ox: ox0, oy: oy0, s: s0 }
+  const X = x => tf.ox + (x - tf.minx) * tf.s
+  const Y = y => tf.oy + (y - tf.miny) * tf.s
+  const s = s0
 
   const poly = (pts, estilo, cerrado) => {
     if (pts.length < 2) return
@@ -69,7 +78,7 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
 
   // zonas
   for (const e of els.filter(e => e.t === 'zone')) {
-    const tz = TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro
+    const tz = tipoZonaDe(tipos, e.tipo)
     pdf.setFillColor(...hex(tz.color))
     trazo('#2b3547', e.tipo === 'pasillo' ? 0.25 : 0.5, e.tipo === 'pasillo' ? [6, 4] : null)
     poly(e.pts, 'FD', true)
@@ -82,7 +91,7 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
   }
   pdf.setLineDashPattern([], 0)
   // símbolos
-  for (const e of els.filter(e => e.t === 'sym')) {
+  const dibujarSim = (e, { sinTexto = false } = {}) => {
     for (const f of simFiguras(e)) {
       if (f.k === 'poly') {
         trazo(f.color || '#2b3547', 0.25, f.dash ? [4, 3] : null)
@@ -90,13 +99,16 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
         else poly(f.pts, 'S', f.cerrado)
       } else if (f.k === 'circle') {
         trazo(f.color || '#2b3547', 0.25, null)
-        if (f.fill) { pdf.setFillColor(...hex(f.fill)); pdf.circle(X(f.c[0]), Y(f.c[1]), f.r * s, 'FD') }
-        else pdf.circle(X(f.c[0]), Y(f.c[1]), f.r * s, 'S')
-      } else if (f.k === 'text') {
-        texto(f.t, f.p[0], f.p[1], Math.max(3.5, f.size * s * 2.6), { color: f.color })
+        if (f.fill) { pdf.setFillColor(...hex(f.fill)); pdf.circle(X(f.c[0]), Y(f.c[1]), f.r * tf.s, 'FD') }
+        else pdf.circle(X(f.c[0]), Y(f.c[1]), f.r * tf.s, 'S')
+      } else if (f.k === 'text' && !sinTexto) {
+        texto(f.t, f.p[0], f.p[1], Math.max(3.5, f.size * tf.s * 2.6), { color: f.color })
       }
     }
     pdf.setLineDashPattern([], 0)
+  }
+  for (const e of els.filter(e => e.t === 'sym')) {
+    dibujarSim(e)
     if (e.nombre) texto(e.nombre, e.x, e.y + (e.h || 1) / 2 + 0.55, 6, { bold: true })
   }
   // puntos de interés
@@ -136,6 +148,63 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
     texto(`${fmtM(r.largo, 1)} m`, mid[0], mid[1] - 0.6, 7, { color: '#e65100', bold: true })
   }
 
+  // leyenda y notas (columna a la derecha)
+  if (LEG) {
+    const lx = W - M - LEG, ly = M
+    pdf.setDrawColor(43, 53, 71); pdf.setLineWidth(0.4)
+    pdf.rect(lx, ly, LEG, ah)
+    let yy = ly + 5
+    const rotulo = t => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(29, 36, 51); pdf.text(t, lx + 3, yy) }
+    // notas: se calculan primero para saber cuánto lugar queda para la leyenda
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7)
+    let lineasNotas = notas ? pdf.splitTextToSize(notas, LEG - 6) : []
+    const maxNotas = Math.max(3, Math.floor((ah * 0.45 - 8) / 3.2))
+    if (lineasNotas.length > maxNotas) lineasNotas = [...lineasNotas.slice(0, maxNotas - 1), '…']
+    const altoNotas = lineasNotas.length ? 8 + lineasNotas.length * 3.2 : 0
+    if (hayLey) {
+      rotulo('LEYENDA')
+      yy += 3
+      const items = [...ley.zonas.map(z => ({ z })), ...ley.simbolos.map(si => ({ si }))]
+      const disp = ah - 12 - altoNotas
+      const rowH = Math.max(4.2, Math.min(8, disp / Math.max(1, items.length)))
+      const caben = Math.max(1, Math.floor(disp / rowH))
+      const vis = items.length > caben ? items.slice(0, caben - 1) : items
+      for (const it of vis) {
+        const cy2 = yy + rowH / 2
+        if (it.z) {
+          pdf.setFillColor(...hex(it.z.color))
+          trazo('#2b3547', 0.2, it.z.pasillo ? [3, 2] : null)
+          pdf.rect(lx + 3, cy2 - 1.8, 9, 3.6, 'FD')
+          pdf.setLineDashPattern([], 0)
+        } else {
+          const b = SIMBOLOS[it.si.id]
+          const k = Math.min(9 / b.w, Math.min(rowH - 0.8, 6) / b.h)
+          const g0 = tf
+          tf = { minx: 0, miny: 0, ox: lx + 3 + (9 - b.w * k) / 2, oy: cy2 - (b.h * k) / 2, s: k }
+          dibujarSim({ simbolo: it.si.id, x: b.w / 2, y: b.h / 2, w: b.w, h: b.h, rot: 0 }, { sinTexto: true })
+          tf = g0
+        }
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(29, 36, 51)
+        const et = it.z ? it.z.nombre : `${it.si.nombre}  x${it.si.n}`
+        pdf.text(pdf.splitTextToSize(et, LEG - 17)[0], lx + 15, cy2 + 0.9)
+        yy += rowH
+      }
+      if (vis.length < items.length) {
+        pdf.setFont('helvetica', 'italic'); pdf.setFontSize(6); pdf.setTextColor(110)
+        pdf.text(`+ ${items.length - vis.length} más`, lx + 3, yy + 3)
+      }
+    }
+    if (lineasNotas.length) {
+      const y0 = ly + ah - altoNotas
+      pdf.setDrawColor(43, 53, 71); pdf.setLineWidth(0.2)
+      pdf.line(lx, y0 - 1, lx + LEG, y0 - 1)
+      yy = y0 + 4
+      rotulo('NOTAS')
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(29, 36, 51)
+      lineasNotas.forEach((l, i) => pdf.text(l, lx + 3, y0 + 8 + i * 3.2))
+    }
+  }
+
   // cajetín
   const cy = H - M - CAJ
   pdf.setDrawColor(43, 53, 71)
@@ -170,6 +239,7 @@ const CAPAS_DXF = [
   ['PAREDES', 7, 'CONTINUOUS'], ['ZONAS', 4, 'CONTINUOUS'], ['PASILLOS', 8, 'DASHED'], ['PUESTOS', 7, 'CONTINUOUS'],
   ['ALMACEN', 3, 'CONTINUOUS'], ['SIMBOLOS', 7, 'CONTINUOUS'], ['PUERTAS', 3, 'CONTINUOUS'], ['SEGURIDAD', 1, 'CONTINUOUS'],
   ['COTAS', 5, 'CONTINUOUS'], ['TEXTO', 7, 'CONTINUOUS'], ['RECORRIDOS', 30, 'DASHED'], ['PUNTOS', 30, 'CONTINUOUS'],
+  ['LOGISTICA', 6, 'CONTINUOUS'], ['OFICINA', 7, 'CONTINUOUS'], ['CALIDAD', 4, 'CONTINUOUS'], ['SENALES', 5, 'CONTINUOUS'],
 ]
 
 export function generarDXF(layout) {
@@ -213,10 +283,11 @@ export function generarDXF(layout) {
   }
 
   const els = layout.elementos || []
+  const tiposDxf = tiposZonaDe(layout)
   for (const e of els) {
     if (e.t === 'zone') {
-      const tz = TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro
-      polilinea(tz.capa, e.pts, true, { lt: e.tipo === 'pasillo' ? 'DASHED' : 'CONTINUOUS' })
+      const tz = tipoZonaDe(tiposDxf, e.tipo)
+      polilinea(tz.capa || 'ZONAS', e.pts, true, { lt: e.tipo === 'pasillo' ? 'DASHED' : 'CONTINUOUS' })
       if (e.nombre) texto('TEXTO', centroide(e.pts), 0.5, e.nombre.toUpperCase())
     } else if (e.t === 'line') {
       const gr = GROSORES.find(x => x.v === e.grosor) || GROSORES[1]

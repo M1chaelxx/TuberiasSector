@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import {
   uid, fmtM, parseM, dist, snapV, tramos, polyLen, pointInPoly, distPuntoSeg, centroide,
-  esquinas, cajaDe, cajaTotal, centroEl, distEntre, calcRecorrido,
+  esquinas, cajaDe, cajaTotal, centroEl, distEntre, calcRecorrido, trasladar,
 } from './layoutGeom'
 import {
   SIMBOLOS, SIMBOLO_IDS, CATEGORIAS, TIPOS_ZONA, ESTILOS_LINEA, GROSORES, COLORES,
+  tiposZonaDe, tipoZonaDe, datosLeyenda,
 } from './layoutSymbols'
 import { exportarLayoutPDF, exportarLayoutDXF, resumenZona } from './layoutExport'
 
@@ -16,13 +17,14 @@ const CAPAS = [
 ]
 
 const HERR = [
-  ['select', '↖', 'Seleccionar'], ['line', '⌁', 'Línea / conector'], ['rect', '▭', 'Rectángulo'],
+  ['select', '↖', 'Seleccionar'], ['multi', '☑', 'Selección múltiple'], ['line', '⌁', 'Línea / conector'], ['rect', '▭', 'Rectángulo'],
   ['zone', '▦', 'Zona'], ['pasillo', '⇔', 'Pasillo'], ['cota', '↔', 'Cota'], ['texto', 'T', 'Texto'],
   ['poi', '◉', 'Punto de interés'], ['recorrido', '↝', 'Recorrido'], ['medir', '📏', 'Medir entre elementos'], ['borrar', '✕', 'Borrar'],
 ]
 
 const AYUDA = {
   select: 'Tocá un elemento para editarlo. Arrastrá para moverlo; los cuadraditos mueven cada punto.',
+  multi: 'Tocá elementos para sumarlos o sacarlos, o arrastrá un recuadro sobre un grupo. Con varios elegidos podés moverlos juntos, alinearlos y distribuirlos.',
   line: 'Tocá punto por punto. Doble toque o "Terminar" para cerrar el trazo.',
   rect: 'Arrastrá de una esquina a la opuesta.',
   zone: 'Tocá los vértices. Tocá el primero para cerrar la zona.',
@@ -136,18 +138,24 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
   const [panelIzq, setPanelIzq] = useState(false)
   const [panelDer, setPanelDer] = useState(false)
   const [msg, setMsg] = useState('')
+  const [multi, setMulti] = useState([])
+  const [marquee, setMarquee] = useState(null)
+  const [filaCfg, setFilaCfg] = useState({ cols: 3, rows: 1, gx: 0, gy: 0, dx: 1, dy: 1, numerar: true })
+  const [sepFija, setSepFija] = useState(0.5)
+  const tipos = tiposZonaDe(doc)
+  const avisar = t => { setMsg(t); setTimeout(() => setMsg(''), 2600) }
 
   const pointers = useRef(new Map())
   const gest = useRef(null)
   const lastTap = useRef({ t: 0, px: 0, py: 0 })
 
   // ---------------------------------------------------------------- historia
-  const snap = () => JSON.stringify({ elementos: docRef.current.elementos, recorridos: docRef.current.recorridos, fondo: docRef.current.fondo })
+  const snap = () => JSON.stringify({ elementos: docRef.current.elementos, recorridos: docRef.current.recorridos, fondo: docRef.current.fondo, tiposZona: docRef.current.tiposZona || null })
   const guardarUndo = () => { undo.current.push(snap()); if (undo.current.length > 100) undo.current.shift(); redo.current = []; force(n => n + 1) }
   const cambiar = fn => { guardarUndo(); setDoc(d => ({ ...d, ...fn(d) })) }
   const mutar = fn => setDoc(d => ({ ...d, ...fn(d) }))
-  const deshacer = () => { const s = undo.current.pop(); if (!s) return; redo.current.push(snap()); setDoc(d => ({ ...d, ...JSON.parse(s) })); setSel(null); force(n => n + 1) }
-  const rehacer = () => { const s = redo.current.pop(); if (!s) return; undo.current.push(snap()); setDoc(d => ({ ...d, ...JSON.parse(s) })); setSel(null); force(n => n + 1) }
+  const deshacer = () => { const s = undo.current.pop(); if (!s) return; redo.current.push(snap()); setDoc(d => ({ ...d, ...JSON.parse(s) })); setSel(null); setMulti([]); force(n => n + 1) }
+  const rehacer = () => { const s = redo.current.pop(); if (!s) return; undo.current.push(snap()); setDoc(d => ({ ...d, ...JSON.parse(s) })); setSel(null); setMulti([]); force(n => n + 1) }
   const updEl = (id, patch, sinUndo) => {
     const f = d => ({ elementos: d.elementos.map(e => (e.id === id ? { ...e, ...(typeof patch === 'function' ? patch(e) : patch) } : e)) })
     sinUndo ? mutar(f) : cambiar(f)
@@ -172,7 +180,115 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     a.splice(j, 0, e)
     return { elementos: a }
   })
-  const delEl = id => { cambiar(d => ({ elementos: d.elementos.filter(e => e.id !== id) })); setSel(null) }
+  const delEl = id => {
+    const e = docRef.current.elementos.find(x => x.id === id)
+    if (e?.bloq) { avisar('🔒 Está bloqueado: desbloquealo para borrarlo'); return }
+    cambiar(d => ({ elementos: d.elementos.filter(x => x.id !== id) })); setSel(null)
+  }
+  const idsAcc = tool === 'multi' ? multi : (sel ? [sel] : [])
+  const elsDe = ids => docRef.current.elementos.filter(e => ids.includes(e.id))
+  const fijar = (ids, v) => cambiar(d => ({ elementos: d.elementos.map(e => (ids.includes(e.id) ? { ...e, bloq: v ? true : undefined } : e)) }))
+  const toggleMulti = id => setMulti(m => (m.includes(id) ? m.filter(x => x !== id) : [...m, id]))
+  const visible = e => !capasOff[capaDe(e)]
+  const selTodo = () => setMulti(docRef.current.elementos.filter(e => visible(e) && !e.bloq).map(e => e.id))
+  const selIguales = () => {
+    const ref = elsDe(multi)[0]
+    if (!ref) return
+    const igual = e => e.t === ref.t && (ref.t === 'sym' ? e.simbolo === ref.simbolo : ref.t === 'zone' ? e.tipo === ref.tipo : ref.t === 'line' ? e.estilo === ref.estilo : true)
+    setMulti(m => [...new Set([...m, ...docRef.current.elementos.filter(e => visible(e) && !e.bloq && igual(e)).map(e => e.id)])])
+  }
+  const borrarVarios = () => {
+    const els = elsDe(multi)
+    const libres = els.filter(e => !e.bloq).map(e => e.id)
+    if (!libres.length) { avisar('🔒 Todo lo elegido está bloqueado'); return }
+    if (libres.length > 1 && !window.confirm(`¿Borrar ${libres.length} elementos?`)) return
+    cambiar(d => ({ elementos: d.elementos.filter(e => !libres.includes(e.id)) }))
+    setMulti(els.filter(e => e.bloq).map(e => e.id))
+    if (libres.length < els.length) avisar('Los bloqueados no se borraron')
+  }
+  const movibles = ids => elsDe(ids).filter(e => !e.bloq)
+  function alinear(modo) {
+    const els = movibles(multi)
+    if (els.length < 2) { avisar('Elegí al menos 2 elementos sin bloquear'); return }
+    const cs = els.map(e => ({ e, c: cajaDe(e) })).filter(k => k.c)
+    const minx = Math.min(...cs.map(k => k.c.minx)), maxx = Math.max(...cs.map(k => k.c.maxx))
+    const miny = Math.min(...cs.map(k => k.c.miny)), maxy = Math.max(...cs.map(k => k.c.maxy))
+    const mapa = new Map(cs.map(k => [k.e.id, k.c]))
+    cambiar(d => ({
+      elementos: d.elementos.map(e => {
+        const c = mapa.get(e.id)
+        if (!c) return e
+        let dx = 0, dy = 0
+        if (modo === 'izq') dx = minx - c.minx
+        else if (modo === 'cx') dx = (minx + maxx) / 2 - (c.minx + c.maxx) / 2
+        else if (modo === 'der') dx = maxx - c.maxx
+        else if (modo === 'arr') dy = miny - c.miny
+        else if (modo === 'cy') dy = (miny + maxy) / 2 - (c.miny + c.maxy) / 2
+        else if (modo === 'aba') dy = maxy - c.maxy
+        return trasladar(e, dx, dy)
+      }),
+    }))
+  }
+  function distribuir(eje, sep) {
+    const els = movibles(multi)
+    const fija = sep != null
+    if (els.length < (fija ? 2 : 3)) { avisar(fija ? 'Elegí al menos 2 elementos sin bloquear' : 'Para repartir iguales elegí al menos 3 elementos sin bloquear'); return }
+    const h = eje === 'h'
+    const cs = els.map(e => ({ e, c: cajaDe(e) })).filter(k => k.c)
+    const mn = k => (h ? k.c.minx : k.c.miny), mx = k => (h ? k.c.maxx : k.c.maxy)
+    cs.sort((a, b) => (mn(a) + mx(a)) - (mn(b) + mx(b)))
+    const ini = mn(cs[0])
+    const fin = Math.max(...cs.map(mx))
+    const total = cs.reduce((t, k) => t + (mx(k) - mn(k)), 0)
+    const gap = fija ? sep : (fin - ini - total) / (cs.length - 1)
+    let pos = ini
+    const delta = new Map()
+    cs.forEach(k => { delta.set(k.e.id, pos - mn(k)); pos += mx(k) - mn(k) + gap })
+    cambiar(d => ({ elementos: d.elementos.map(e => (delta.has(e.id) ? trasladar(e, h ? delta.get(e.id) : 0, h ? 0 : delta.get(e.id)) : e)) }))
+  }
+  function copiarEnFila(ids) {
+    const els = elsDe(ids)
+    const caja = els.length ? cajaTotal(els, null) : null
+    if (!caja) return
+    const cols = Math.max(1, Math.min(60, Math.round(filaCfg.cols) || 1))
+    const rows = Math.max(1, Math.min(60, Math.round(filaCfg.rows) || 1))
+    if (cols * rows < 2) { avisar('Poné 2 o más columnas o filas'); return }
+    if (cols * rows * els.length > 400) { avisar('Son demasiadas copias (máx. 400 elementos)'); return }
+    const stepX = (caja.maxx - caja.minx + filaCfg.gx) * filaCfg.dx
+    const stepY = (caja.maxy - caja.miny + filaCfg.gy) * filaCfg.dy
+    const nNombrados = Math.max(1, els.filter(e => e.nombre).length)
+    const nuevos = []
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      if (!i && !j) continue
+      const k = j * cols + i
+      for (const e of els) {
+        let c = trasladar(clon(e), stepX * i, stepY * j)
+        c.id = uid(); delete c.bloq
+        if (filaCfg.numerar && c.nombre) {
+          const m = String(e.nombre).match(/(\d+)\s*$/)
+          const base = String(e.nombre).replace(/\s*\d+\s*$/, '').trim()
+          c.nombre = `${base} ${(m ? +m[1] : 1) + k * nNombrados}`.trim()
+        }
+        nuevos.push(c)
+      }
+    }
+    cambiar(d => ({ elementos: [...d.elementos, ...nuevos] }))
+    setTool('multi'); setSel(null); setMulti([...ids, ...nuevos.map(n => n.id)])
+    avisar(`✔ ${nuevos.length} copias creadas`)
+  }
+  // tipos de zona editables
+  const baseTipos = d => d.tiposZona || clon(TIPOS_ZONA)
+  const editarTipo = (k, patch) => mutar(d => { const b = baseTipos(d); return { tiposZona: { ...b, [k]: { ...b[k], ...patch } } } })
+  const nuevoTipo = () => cambiar(d => ({ tiposZona: { ...baseTipos(d), ['t' + uid()]: { nombre: 'Nuevo tipo', color: '#ffe082', capa: 'ZONAS' } } }))
+  const borrarTipo = k => {
+    const n = docRef.current.elementos.filter(e => e.t === 'zone' && e.tipo === k).length
+    if (n && !window.confirm(`Hay ${n} zona(s) de este tipo: pasan a "${tipos.otro.nombre}". ¿Seguir?`)) return
+    cambiar(d => { const b = { ...baseTipos(d) }; delete b[k]; return { tiposZona: b, elementos: d.elementos.map(e => (e.t === 'zone' && e.tipo === k ? { ...e, tipo: 'otro' } : e)) } })
+  }
+  const restaurarTipos = () => {
+    if (!window.confirm('¿Volver a los tipos de zona de fábrica? Las zonas de tipos que vos creaste pasan a "Otro".')) return
+    cambiar(d => ({ tiposZona: null, elementos: d.elementos.map(e => (e.t === 'zone' && !TIPOS_ZONA[e.tipo] ? { ...e, tipo: 'otro' } : e)) }))
+  }
 
   const elSel = useMemo(() => doc.elementos.find(e => e.id === sel) || null, [doc.elementos, sel])
 
@@ -268,7 +384,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       addEl({ id: uid(), t: 'line', pts, cerrado: !!cerrado && pts.length > 2, ...estilo })
     } else if (tool === 'zone' || tool === 'pasillo') {
       if (pts.length < 3) { setDraft([]); return }
-      const tipo = tool === 'pasillo' ? 'pasillo' : tipoZona
+      const tipo = tool === 'pasillo' ? 'pasillo' : (tipos[tipoZona] ? tipoZona : 'otro')
       addEl({ id: uid(), t: 'zone', tipo, nombre: tipo === 'pasillo' ? 'Pasillo' : '', pts })
     }
     setDraft([])
@@ -363,7 +479,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     }
     const base = { px: w.px, py: w.py, v0: { ...viewRef.current }, movido: false }
     if (tool === 'select') {
-      if (elSel) {
+      if (elSel && !elSel.bloq) {
         const vs = vertsDe(elSel)
         if (elSel.t !== 'sym' && elSel.t !== 'poi') {
           const i = vs.findIndex(p => Math.hypot((p[0] - w.x) * viewRef.current.s, (p[1] - w.y) * viewRef.current.s) < 14)
@@ -371,8 +487,25 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
         }
       }
       const h = hit(w.x, w.y)
-      if (h) { setSel(h.id); setTab('props'); gest.current = { ...base, type: 'mover', id: h.id, w0: [w.x, w.y], orig: clon(h), deshecho: false }; return }
+      if (h && e.shiftKey) { setTool('multi'); setMulti([...new Set([...(sel ? [sel] : []), h.id])]); setSel(null); gest.current = null; return }
+      if (h) {
+        setSel(h.id); setTab('props')
+        // un elemento bloqueado no se arrastra: el gesto mueve la vista
+        gest.current = h.bloq ? { ...base, type: 'tap' } : { ...base, type: 'mover', id: h.id, w0: [w.x, w.y], orig: clon(h), deshecho: false }
+        return
+      }
       gest.current = { ...base, type: 'tap' }
+      return
+    }
+    if (tool === 'multi') {
+      const h = hit(w.x, w.y)
+      if (h) {
+        if (multi.includes(h.id) && !h.bloq) {
+          const origs = {}
+          multi.forEach(id => { const el = docRef.current.elementos.find(x => x.id === id); if (el && !el.bloq) origs[id] = clon(el) })
+          gest.current = { ...base, type: 'moverMulti', id: h.id, w0: [w.x, w.y], origs, deshecho: false }
+        } else gest.current = { ...base, type: 'tapMulti', id: h.id }
+      } else gest.current = { ...base, type: 'marquee', ini: [w.x, w.y] }
       return
     }
     if (tool === 'rect') {
@@ -420,6 +553,13 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
           return { ...el, pts: el.pts.map((q, k) => (k === i ? p : q)) }
         }),
       }))
+    } else if (g.type === 'moverMulti' && g.movido) {
+      if (!g.deshecho) { guardarUndo(); g.deshecho = true }
+      let dx = w.x - g.w0[0], dy = w.y - g.w0[1]
+      if (snapOn) { dx = Math.round(dx * 2) / 2; dy = Math.round(dy * 2) / 2 } else { dx = Math.round(dx * 100) / 100; dy = Math.round(dy * 100) / 100 }
+      mutar(d => ({ elementos: d.elementos.map(el => (g.origs[el.id] ? trasladar(g.origs[el.id], dx, dy) : el)) }))
+    } else if (g.type === 'marquee' && g.movido) {
+      setMarquee({ a: g.ini, b: [w.x, w.y] })
     } else if (g.type === 'mover' && g.movido) {
       if (!g.deshecho) { guardarUndo(); g.deshecho = true }
       let dx = w.x - g.w0[0], dy = w.y - g.w0[1]
@@ -448,22 +588,35 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       setRectIni(null)
       if (Math.abs(a[0] - b[0]) > 0.05 && Math.abs(a[1] - b[1]) > 0.05) {
         const pts = [a, [b[0], a[1]], b, [a[0], b[1]]]
-        if (rectModo === 'zona') addEl({ id: uid(), t: 'zone', tipo: tipoZona, nombre: '', pts })
+        if (rectModo === 'zona') addEl({ id: uid(), t: 'zone', tipo: tipos[tipoZona] ? tipoZona : 'otro', nombre: '', pts })
         else addEl({ id: uid(), t: 'line', pts, cerrado: true, ...estilo })
       }
       return
     }
     if (g.type === 'tap' && !g.movido) manejarToque(w, w.px, w.py)
+    else if ((g.type === 'tapMulti' || g.type === 'moverMulti') && !g.movido) toggleMulti(g.id)
+    else if (g.type === 'marquee') {
+      setMarquee(null)
+      if (!g.movido) { setMulti([]); return }
+      const x0 = Math.min(g.ini[0], w.x), x1 = Math.max(g.ini[0], w.x), y0 = Math.min(g.ini[1], w.y), y1 = Math.max(g.ini[1], w.y)
+      const dentro = docRef.current.elementos.filter(el => {
+        if (!visible(el) || el.bloq) return false
+        const c = cajaDe(el)
+        return c && c.minx >= x0 && c.maxx <= x1 && c.miny >= y0 && c.maxy <= y1
+      }).map(el => el.id)
+      setMulti(m => [...new Set([...m, ...dentro])])
+    }
   }
-  function onCancel(e) { pointers.current.delete(e.pointerId); gest.current = null; setRectIni(null) }
+  function onCancel(e) { pointers.current.delete(e.pointerId); gest.current = null; setRectIni(null); setMarquee(null) }
 
   // teclado
   useEffect(() => {
     const onKey = e => {
       const tag = (e.target?.tagName || '').toLowerCase()
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-      if (e.key === 'Escape') { cancelarDraft(); setTool('select') }
+      if (e.key === 'Escape') { cancelarDraft(); setTool('select'); setMulti([]) }
       else if (e.key === 'Enter') { if (draft.length) terminarDraft(false) }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && tool === 'multi' && multi.length) borrarVarios()
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) delEl(sel)
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? rehacer() : deshacer() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); rehacer() }
@@ -474,6 +627,8 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
 
   function elegirHerr(t) {
     cancelarDraft()
+    if (t === 'multi') setMulti(m => (sel ? [sel] : tool === 'multi' ? m : []))
+    else setMulti([])
     setTool(t)
     if (t !== 'select') setSel(null)
     setPanelIzq(false)
@@ -546,7 +701,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       const c = centroide(e.pts)
       return (
         <g key={e.id}>
-          <polygon points={e.pts.map(p => p.join(',')).join(' ')} fill={e.tipo === 'pasillo' ? 'url(#lyt-hatch)' : (TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro).color} fillOpacity={e.tipo === 'pasillo' ? 1 : 0.8} stroke="#2b3547" strokeWidth={e.tipo === 'pasillo' ? 1.2 : 2.4} strokeDasharray={e.tipo === 'pasillo' ? '6 4' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          <polygon points={e.pts.map(p => p.join(',')).join(' ')} fill={e.tipo === 'pasillo' ? 'url(#lyt-hatch)' : tipoZonaDe(tipos, e.tipo).color} fillOpacity={e.tipo === 'pasillo' ? 1 : 0.8} stroke="#2b3547" strokeWidth={e.tipo === 'pasillo' ? 1.2 : 2.4} strokeDasharray={e.tipo === 'pasillo' ? '6 4' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           {e.nombre && <text x={c[0]} y={c[1]} fontSize={13 / s} fontWeight="700" textAnchor="middle" fill="#37474f" style={{ pointerEvents: 'none' }}>{e.nombre.toUpperCase()}</text>}
         </g>
       )
@@ -633,8 +788,9 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
           {(tool === 'zone' || (tool === 'rect' && rectModo === 'zona')) && (
             <div className="lyt-opc">Tipo de zona:
               <select className="lyt-sel" value={tipoZona} onChange={e => setTipoZona(e.target.value)}>
-                {Object.entries(TIPOS_ZONA).filter(([k]) => k !== 'pasillo').map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
+                {Object.entries(tipos).filter(([k]) => k !== 'pasillo').map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
               </select>
+              <button className="lyt-c" onClick={() => { setTab('plano'); setPanelDer(true); setPanelIzq(false) }}>✎ Editar tipos</button>
             </div>
           )}
           <div className="lyt-h">Estilo de línea</div>
@@ -742,9 +898,27 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
                 </g>
               )}
 
+              {/* selección múltiple */}
+              {tool === 'multi' && multi.map(id => {
+                const e = doc.elementos.find(x => x.id === id)
+                const c = e && cajaDe(e)
+                if (!c) return null
+                const pd = 5 / s
+                return (
+                  <g key={id} style={{ pointerEvents: 'none' }}>
+                    <rect x={c.minx - pd} y={c.miny - pd} width={c.maxx - c.minx + 2 * pd} height={c.maxy - c.miny + 2 * pd} fill="#1a73e8" fillOpacity=".08" stroke={e.bloq ? '#c62828' : '#1a73e8'} strokeWidth="2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+                    {e.bloq && <text x={c.maxx + pd} y={c.miny - pd} fontSize={13 / s}>🔒</text>}
+                  </g>
+                )
+              })}
+              {marquee && (
+                <rect x={Math.min(marquee.a[0], marquee.b[0])} y={Math.min(marquee.a[1], marquee.b[1])} width={Math.abs(marquee.a[0] - marquee.b[0])} height={Math.abs(marquee.a[1] - marquee.b[1])} fill="#1a73e8" fillOpacity=".1" stroke="#1a73e8" strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />
+              )}
+
               {/* selección */}
               {elSel && (
                 <g>
+                  {elSel.bloq && (() => { const c = cajaDe(elSel); return c ? <text x={c.maxx + 5 / s} y={c.miny - 5 / s} fontSize={14 / s} style={{ pointerEvents: 'none' }}>🔒</text> : null })()}
                   {elSel.t === 'sym' && <polygon points={esquinas(elSel).map(p => p.join(',')).join(' ')} fill="none" stroke="#1a73e8" strokeWidth="2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />}
                   {elSel.t === 'poi' && <circle cx={elSel.x} cy={elSel.y} r={12 / s} fill="none" stroke="#1a73e8" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
                   {elSel.t === 'text' && <circle cx={elSel.x} cy={elSel.y} r={10 / s} fill="none" stroke="#1a73e8" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
@@ -752,7 +926,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
                     <polygon points={elSel.pts.map(p => p.join(',')).join(' ')} fill="none" stroke="#1a73e8" strokeWidth="3.5" strokeDasharray="9 5" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />
                   )}
                   {selTramos.map(t => <Pill key={t.i} x={(t.a[0] + t.b[0]) / 2} y={(t.a[1] + t.b[1]) / 2} s={s} texto={`${fmtM(t.largo)} m`} />)}
-                  {elSel.t !== 'sym' && elSel.t !== 'poi' && vertsDe(elSel).map((p, i) => <rect key={i} x={p[0] - 5 / s} y={p[1] - 5 / s} width={10 / s} height={10 / s} fill="#fff" stroke="#1a73e8" strokeWidth="2" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />)}
+                  {!elSel.bloq && elSel.t !== 'sym' && elSel.t !== 'poi' && vertsDe(elSel).map((p, i) => <rect key={i} x={p[0] - 5 / s} y={p[1] - 5 / s} width={10 / s} height={10 / s} fill="#fff" stroke="#1a73e8" strokeWidth="2" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />)}
                 </g>
               )}
             </g>
@@ -779,20 +953,68 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
         {/* propiedades */}
         <div className={`lyt-der ${panelDer ? 'open' : ''}`}>
           <div className="lyt-tabs">
-            {[['props', 'Propiedades'], ['rutas', 'Recorridos'], ['fondo', 'Fondo'], ['capas', 'Capas']].map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
+            {[['props', 'Propiedades'], ['rutas', 'Recorridos'], ['plano', 'Leyenda y tipos'], ['fondo', 'Fondo'], ['capas', 'Capas']].map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
           </div>
 
           {tab === 'props' && (
             <div className="lyt-pan">
-              {!elSel && <div className="lyt-vacio">Tocá un elemento con la herramienta <b>Seleccionar</b> para ver y editar sus datos.<br /><br />Elementos: {doc.elementos.length}</div>}
-              {elSel && (
+              {tool === 'multi' && (
                 <>
-                  <div className="lyt-tit">{elSel.t === 'zone' ? (elSel.tipo === 'pasillo' ? 'Pasillo' : 'Zona') : elSel.t === 'line' ? 'Línea' : elSel.t === 'sym' ? SIMBOLOS[elSel.simbolo]?.nombre : elSel.t === 'poi' ? 'Punto de interés' : elSel.t === 'cota' ? 'Cota' : 'Texto'}</div>
+                  <div className="lyt-tit">{multi.length ? `${multi.length} elemento${multi.length > 1 ? 's' : ''} elegido${multi.length > 1 ? 's' : ''}` : 'Selección múltiple'}</div>
+                  {!multi.length && <div className="lyt-nota">Tocá los elementos para sumarlos, o arrastrá un recuadro sobre un grupo. Tocá uno ya elegido para sacarlo. Con dos dedos movés o ampliás la vista.</div>}
+                  <div className="lyt-fila" style={{ flexWrap: 'wrap', gap: 5 }}>
+                    <button className="lyt-b" onClick={selTodo}>Todo</button>
+                    <button className="lyt-b" disabled={!multi.length} onClick={selIguales} title="Suma todos los que son del mismo tipo que el primero">+ Iguales</button>
+                    <button className="lyt-b" disabled={!multi.length} onClick={() => setMulti([])}>Ninguno</button>
+                  </div>
+                  {multi.length >= 2 && (
+                    <>
+                      <div className="lyt-h">Alinear</div>
+                      <div className="lyt-grid3">
+                        {[['izq', '⇤ Izquierda'], ['cx', '⇔ Centro'], ['der', '⇥ Derecha'], ['arr', '⤒ Arriba'], ['cy', '⇕ Medio'], ['aba', '⤓ Abajo']].map(([k, n]) => <button key={k} className="lyt-b" onClick={() => alinear(k)}>{n}</button>)}
+                      </div>
+                      <div className="lyt-h">Distribuir</div>
+                      <div className="lyt-fila" style={{ gap: 5 }}>
+                        <button className="lyt-b" style={{ flex: 1 }} onClick={() => distribuir('h')}>↔ Iguales en horizontal</button>
+                        <button className="lyt-b" style={{ flex: 1 }} onClick={() => distribuir('v')}>↕ Iguales en vertical</button>
+                      </div>
+                      <label className="lyt-f" style={{ marginTop: 8 }}>Separación exacta entre bordes (m)
+                        <span className="lyt-fila" style={{ alignItems: 'center' }}>
+                          <NumInput value={sepFija} onCommit={setSepFija} width={60} />
+                          <button className="lyt-b" onClick={() => distribuir('h', sepFija)}>↔</button>
+                          <button className="lyt-b" onClick={() => distribuir('v', sepFija)}>↕</button>
+                        </span>
+                      </label>
+                      <div className="lyt-nota">El primero y el último quedan donde están (salvo en separación exacta, donde queda fijo el primero).</div>
+                    </>
+                  )}
+                  {multi.length > 0 && (
+                    <>
+                      <div className="lyt-h">Copiar en fila</div>
+                      <FilaForm cfg={filaCfg} setCfg={setFilaCfg} onCrear={() => copiarEnFila(multi)} />
+                      <div className="lyt-fila" style={{ marginTop: 10, flexWrap: 'wrap', gap: 5 }}>
+                        <button className="lyt-b" onClick={() => fijar(multi, true)}>🔒 Bloquear</button>
+                        <button className="lyt-b" onClick={() => fijar(multi, false)}>🔓 Desbloquear</button>
+                        <button className="lyt-b dan" onClick={borrarVarios}>🗑 Borrar</button>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              {tool !== 'multi' && !elSel && <div className="lyt-vacio">Tocá un elemento con la herramienta <b>Seleccionar</b> para ver y editar sus datos. Con <b>Selección múltiple</b> podés alinear, distribuir y copiar en fila varios a la vez.<br /><br />Elementos: {doc.elementos.length}</div>}
+              {tool !== 'multi' && elSel && (
+                <>
+                  <div className="lyt-tit">{elSel.t === 'zone' ? (elSel.tipo === 'pasillo' ? 'Pasillo' : 'Zona') : elSel.t === 'line' ? 'Línea' : elSel.t === 'sym' ? SIMBOLOS[elSel.simbolo]?.nombre : elSel.t === 'poi' ? 'Punto de interés' : elSel.t === 'cota' ? 'Cota' : 'Texto'}{elSel.bloq ? ' 🔒' : ''}</div>
+                  <div className="lyt-fila" style={{ marginBottom: 8, gap: 5 }}>
+                    <button className={`lyt-b ${elSel.bloq ? 'on' : ''}`} style={{ flex: 1 }} onClick={() => fijar([elSel.id], !elSel.bloq)} title="Un elemento bloqueado no se mueve ni se edita por accidente">{elSel.bloq ? '🔓 Desbloquear' : '🔒 Bloquear'}</button>
+                    <button className="lyt-b" style={{ flex: 1 }} onClick={() => elegirHerr('multi')} title="Sumar más elementos para alinear, distribuir o copiar">☑ Elegir varios</button>
+                  </div>
+                  <fieldset className="lyt-fs" disabled={!!elSel.bloq}>
                   {(elSel.t === 'zone' || elSel.t === 'sym' || elSel.t === 'poi') && <label className="lyt-f">Nombre<input value={elSel.nombre || ''} onChange={e => updEl(elSel.id, { nombre: e.target.value }, true)} onBlur={() => {}} /></label>}
                   {elSel.t === 'text' && <><label className="lyt-f">Texto<input value={elSel.texto} onChange={e => updEl(elSel.id, { texto: e.target.value }, true)} /></label><label className="lyt-f">Tamaño (m)<NumInput value={elSel.tam || 0.8} min={0.1} onCommit={v => updEl(elSel.id, { tam: v })} /></label></>}
                   {elSel.t === 'zone' && (
                     <>
-                      <label className="lyt-f">Tipo<select value={elSel.tipo} onChange={e => updEl(elSel.id, { tipo: e.target.value })}>{Object.entries(TIPOS_ZONA).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}</select></label>
+                      <label className="lyt-f">Tipo<span className="lyt-fila" style={{ alignItems: 'center', gap: 5 }}><select value={tipos[elSel.tipo] ? elSel.tipo : 'otro'} onChange={e => updEl(elSel.id, { tipo: e.target.value })}>{Object.entries(tipos).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}</select><button className="lyt-b" title="Agregar, renombrar o cambiar el color de los tipos de zona" onClick={() => setTab('plano')}>✎</button></span></label>
                       <div className="lyt-kv"><span>Perímetro</span><b>{fmtM(resumenZona(elSel).perimetro)} m</b></div>
                       <div className="lyt-kv"><span>Superficie</span><b>{fmtM(resumenZona(elSel).superficie, 1)} m²</b></div>
                     </>
@@ -835,12 +1057,15 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
                   <div className="lyt-nota">Lo que está más abajo en la lista queda tapado por lo que está arriba.</div>
                   <div className="lyt-fila" style={{ marginTop: 10 }}>
                     <button className="lyt-b" onClick={() => {
-                      const c = clon(elSel); c.id = uid()
+                      const c = clon(elSel); c.id = uid(); delete c.bloq
                       if (c.pts) c.pts = c.pts.map(([x, y]) => [x + 1, y + 1]); else if (c.a) { c.a = [c.a[0] + 1, c.a[1] + 1]; c.b = [c.b[0] + 1, c.b[1] + 1] } else { c.x += 1; c.y += 1 }
                       addEl(c)
                     }}>⧉ Duplicar</button>
                     <button className="lyt-b dan" onClick={() => delEl(elSel.id)}>🗑 Borrar</button>
                   </div>
+                  </fieldset>
+                  <div className="lyt-h">Copiar en fila</div>
+                  <FilaForm cfg={filaCfg} setCfg={setFilaCfg} onCrear={() => copiarEnFila([elSel.id])} />
                 </>
               )}
             </div>
@@ -883,6 +1108,53 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
             </div>
           )}
 
+          {tab === 'plano' && (
+            <div className="lyt-pan">
+              <div className="lyt-h" style={{ marginTop: 0 }}>Tipos de zona</div>
+              <div className="lyt-nota">Se usan al dibujar zonas y en la leyenda. Cambiá nombre y color, o agregá los tuyos. Si borrás uno, sus zonas pasan a “{tipos.otro.nombre}”.</div>
+              {Object.entries(tipos).map(([k, v]) => k === 'pasillo' ? (
+                <div key={k} className="lyt-tipo"><i style={{ background: 'repeating-linear-gradient(45deg,#eceff1,#eceff1 3px,#b0bec5 3px,#b0bec5 4px)' }} /><span>{v.nombre}</span><em>fijo</em></div>
+              ) : (
+                <div key={k} className="lyt-tipo">
+                  <input type="color" value={v.color} onChange={e => editarTipo(k, { color: e.target.value })} title="Color" />
+                  <input value={v.nombre} onChange={e => editarTipo(k, { nombre: e.target.value })} />
+                  {k !== 'otro' ? <button className="lyt-b dan" onClick={() => borrarTipo(k)} title="Borrar este tipo">✕</button> : <em>base</em>}
+                </div>
+              ))}
+              <div className="lyt-fila" style={{ marginTop: 6, flexWrap: 'wrap', gap: 5 }}>
+                <button className="lyt-b pri" onClick={nuevoTipo}>＋ Nuevo tipo</button>
+                {doc.tiposZona && <button className="lyt-b" onClick={restaurarTipos}>Volver a los de fábrica</button>}
+              </div>
+
+              <div className="lyt-h">Leyenda en el PDF</div>
+              <label className="lyt-f chk"><input type="checkbox" checked={doc.leyenda !== false} onChange={e => setDoc(d => ({ ...d, leyenda: e.target.checked }))} /> Incluir leyenda en el PDF</label>
+              {(() => {
+                const ley = datosLeyenda(doc)
+                if (!ley.zonas.length && !ley.simbolos.length) return <div className="lyt-nota">Todavía no hay zonas ni símbolos para listar.</div>
+                return (
+                  <div className="lyt-ley">
+                    {ley.zonas.map(z => <div key={z.id} className="lyt-tipo"><i style={z.pasillo ? { background: 'repeating-linear-gradient(45deg,#eceff1,#eceff1 3px,#b0bec5 3px,#b0bec5 4px)' } : { background: z.color }} /><span>{z.nombre}</span></div>)}
+                    {ley.simbolos.map(si => {
+                      const b = SIMBOLOS[si.id]
+                      const k = 22 / Math.max(b.w, b.h)
+                      return (
+                        <div key={si.id} className="lyt-tipo">
+                          <svg width="26" height="22" viewBox="-0.5 -0.5 27 23"><g transform={`translate(${(26 - b.w * k) / 2} ${(22 - b.h * k) / 2}) scale(${k})`}><Prims base={b} el={{ x: b.w / 2, y: b.h / 2, w: b.w, h: b.h, rot: 0 }} /></g></svg>
+                          <span>{si.nombre}</span><em>×{si.n}</em>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+              <div className="lyt-nota">La leyenda se arma sola con lo que dibujaste y sale en una columna a la derecha del PDF.</div>
+
+              <div className="lyt-h">Notas del plano</div>
+              <textarea className="lyt-notas" rows={6} placeholder="Ej: Medidas en metros. Revisión A: propuesta de reubicación de puestos de preformado…" value={doc.notas || ''} onChange={e => setDoc(d => ({ ...d, notas: e.target.value }))} />
+              <div className="lyt-nota">Las notas se imprimen en el PDF, debajo de la leyenda.</div>
+            </div>
+          )}
+
           {tab === 'fondo' && (
             <div className="lyt-pan">
               {!doc.fondo && (
@@ -918,6 +1190,34 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function FilaForm({ cfg, setCfg, onCrear }) {
+  const set = patch => setCfg(c => ({ ...c, ...patch }))
+  const dir = (k, v, a, b) => (
+    <span className="lyt-seg">
+      <button className={cfg[k] === 1 ? 'on' : ''} onClick={() => set({ [k]: 1 })}>{a}</button>
+      <button className={cfg[k] === -1 ? 'on' : ''} onClick={() => set({ [k]: -1 })}>{b}</button>
+    </span>
+  )
+  return (
+    <div className="lyt-fila-form">
+      <div className="lyt-fila">
+        <label className="lyt-f">Columnas →<NumInput value={cfg.cols} min={1} width={54} onCommit={v => set({ cols: Math.round(v) })} /></label>
+        <label className="lyt-f">Filas ↓<NumInput value={cfg.rows} min={1} width={54} onCommit={v => set({ rows: Math.round(v) })} /></label>
+      </div>
+      <div className="lyt-fila">
+        <label className="lyt-f">Separación horiz. (m)<NumInput value={cfg.gx} width={54} onCommit={v => set({ gx: v })} /></label>
+        <label className="lyt-f">Separación vert. (m)<NumInput value={cfg.gy} width={54} onCommit={v => set({ gy: v })} /></label>
+      </div>
+      <div className="lyt-fila" style={{ alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 11.5, color: '#556' }}>Hacia:</span>{dir('dx', 1, '→ derecha', '← izquierda')}{dir('dy', 1, '↓ abajo', '↑ arriba')}
+      </div>
+      <label className="lyt-f chk"><input type="checkbox" checked={cfg.numerar} onChange={e => set({ numerar: e.target.checked })} /> Numerar los nombres (Puesto 1, 2, 3…)</label>
+      <button className="lyt-b pri" onClick={onCrear}>▦ Crear {Math.max(1, Math.round(cfg.cols) || 1) * Math.max(1, Math.round(cfg.rows) || 1) - 1} copia(s)</button>
+      <div className="lyt-nota">La separación se mide de borde a borde; 0 deja las copias pegadas. Con varios elementos elegidos se copia todo el grupo.</div>
     </div>
   )
 }
@@ -988,6 +1288,21 @@ const CSS = `
 .lyt-err{font-size:12px;color:#b71c1c;background:#ffebee;border-radius:6px;padding:8px;margin:6px 0}
 .lyt-ruta{background:#e8f5e9;border:1.5px solid #43a047;border-radius:8px;padding:10px;margin:8px 0}
 .lyt-big{font-size:24px;font-weight:700;color:#2e7d32;text-align:center;padding:4px 0}
+.lyt-tabs{flex-wrap:wrap}.lyt-tabs button{flex:1 1 30%}
+.lyt-fs{border:0;padding:0;margin:0;min-width:0}.lyt-fs:disabled{opacity:.55}
+.lyt-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}.lyt-grid3 .lyt-b{padding:6px 2px;font-size:11.5px}
+.lyt-tipo{display:flex;align-items:center;gap:7px;margin-bottom:5px;font-size:12.5px}
+.lyt-tipo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lyt-tipo em{font-size:11px;color:#889;font-style:normal}
+.lyt-tipo i{width:22px;height:16px;border:1px solid #2b3547;border-radius:3px;flex-shrink:0}
+.lyt-tipo input[type=color]{width:30px;height:26px;padding:0;border:1px solid #cfd6e4;border-radius:5px;background:#fff;flex-shrink:0}
+.lyt-tipo input:not([type=color]){flex:1;min-width:0;border:1px solid #cfd6e4;border-radius:6px;padding:5px 7px;font-size:13px}
+.lyt-ley{background:#f6f8fb;border-radius:8px;padding:8px;margin:6px 0;max-height:260px;overflow-y:auto}
+.lyt-notas{width:100%;border:1px solid #cfd6e4;border-radius:6px;padding:7px 8px;font-size:13px;font-family:inherit;resize:vertical}
+.lyt-fila-form{background:#f6f8fb;border-radius:8px;padding:8px}
+.lyt-seg{display:inline-flex;border:1px solid #cfd6e4;border-radius:7px;overflow:hidden}
+.lyt-seg button{border:none;background:#fff;padding:5px 8px;font-size:11.5px;cursor:pointer}
+.lyt-seg button.on{background:#1a73e8;color:#fff}
 .only-m{display:none}
 @media (max-width:900px){
   .only-m{display:inline-block}
