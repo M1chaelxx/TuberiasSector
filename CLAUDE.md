@@ -69,6 +69,13 @@ zip -r "$SCRATCHPAD/TuberiasSector_SOURCE_${VER}.zip" . \
 
 ## Versión actual
 
+V318 — Layout de planta: varias pestañas (layouts), orden de superposición y arreglo de la selección de textos:
+- Pedido: (1) poder indicar si una figura va **al fondo o adelante** de otra cuando se superponen; (2) al arrastrar algo se marcaban en azul los nombres/textos como si se seleccionaran; (3) poder tener **más de un layout** en pestañas (ej: actual y propuesto). Se descartó por ahora el 3D y la idea de pintar los puestos según su carga
+- **Orden de superposición**: ahora los elementos se dibujan **en el orden de la lista** (el último queda arriba) en vez de agrupados por tipo. En Propiedades hay "Al frente / Subir / Bajar / Al fondo". Una zona nueva queda por defecto debajo de lo que no es zona; lo demás se agrega arriba. La selección con el dedo toma el elemento que está más arriba. Los layouts guardados en V317 se pasan una sola vez al orden anterior por tipo (zonas, líneas, símbolos, cotas, textos, puntos) para que se vean igual
+- **Pestañas**: nuevo `LayoutTabs.jsx` (barra de pestañas con "＋" nuevo en blanco, "⧉ Duplicar" y "🗑 Eliminar"); cada pestaña es un layout completo (nombre, elementos, recorridos, plano de fondo). `config/layout_planta` ahora guarda `datos` = `{ v: 2, layouts: [...], activo }` (texto JSON); se sigue leyendo el formato de V317 (un solo layout) y se convierte solo. El deshacer/rehacer es por pestaña mientras se la está usando (se reinicia al cambiar de pestaña). PDF y DXF exportan el layout de la pestaña activa
+- **Texto azul al arrastrar**: era la selección de texto del navegador sobre los nombres del dibujo; `user-select: none` en el lienzo y en el texto del SVG (los campos de edición siguen permitiendo seleccionar)
+- Verificado en Chromium con datos de prueba: botones de orden, conversión del formato viejo, crear/duplicar/eliminar pestañas. No se probó con la base real ni en una tablet física
+
 V317 — Nuevo "🗺️ Layout de planta" (solo Administrador): editor de planos con cuadrícula de 1 m, zonas, pasillos, símbolos, recorridos y exportes PDF/DXF:
 - Pedido: poder crear y modificar un layout de la planta sobre una hoja de puntos (cada punto = 1 m) uniendo puntos con conectores, definir zonas y pasillos, marcar puntos (ej: OMS-2) y calcular el recorrido hasta otro elemento (ej: una estantería) y las distancias entre elementos; símbolos y figuras tipo CAD; líneas punteadas y grosores; medidas exactas (ej: 1,78 m); baúl de símbolos amplio; exportar a PDF y DXF. Acordado con el usuario: **solo Administrador** por ahora; sin indicador de norte; el plano de fondo (calcar) es opcional; se pidió "agregar todo, si hace falta se saca después"
 - Nuevos archivos en `src/pages/layout/`: `LayoutPage.jsx` (pantalla, ruta `/admin/layout`, botón "🗺️ Layout" en el Inicio del Admin; carga/guarda y sube el plano a Cloudinary), `LayoutEditor.jsx` (editor SVG sin dependencias nuevas, con herramientas, panel de propiedades y pantalla táctil: pellizco para zoom y dos dedos/arrastrar para mover), `layoutGeom.js` (geometría y cálculo de recorridos: A* sobre una grilla de los pasillos, después se "estira" el camino para dejar pocos giros), `layoutSymbols.js` (baúl de 24 símbolos definidos con primitivas, el mismo dibujo sirve para pantalla, PDF y DXF) y `layoutExport.js` (PDF y DXF)
@@ -763,4 +770,4 @@ Nota: si se detectan más pérdidas de funcionalidad tras futuros refactors, com
 ## Convención de versiones
 
 Incrementar el número de versión (V###) en cada commit significativo.
-Siguiente versión a usar: **V318**.
+Siguiente versión a usar: **V319**.

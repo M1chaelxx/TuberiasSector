@@ -152,7 +152,26 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     const f = d => ({ elementos: d.elementos.map(e => (e.id === id ? { ...e, ...(typeof patch === 'function' ? patch(e) : patch) } : e)) })
     sinUndo ? mutar(f) : cambiar(f)
   }
-  const addEl = el => { cambiar(d => ({ elementos: [...d.elementos, el] })); setSel(el.id) }
+  const addEl = el => {
+    cambiar(d => {
+      const arr = [...d.elementos]
+      // una zona nueva queda por defecto debajo de lo que no es zona (se puede cambiar con "Orden")
+      const i = el.t === 'zone' ? arr.findIndex(e => e.t !== 'zone') : -1
+      arr.splice(i < 0 ? arr.length : i, 0, el)
+      return { elementos: arr }
+    })
+    setSel(el.id)
+  }
+  // Orden de superposición: el último de la lista se dibuja arriba
+  const moverOrden = (id, modo) => cambiar(d => {
+    const a = [...d.elementos]
+    const i = a.findIndex(e => e.id === id)
+    if (i < 0) return {}
+    const [e] = a.splice(i, 1)
+    const j = modo === 'frente' ? a.length : modo === 'fondo' ? 0 : modo === 'subir' ? Math.min(a.length, i + 1) : Math.max(0, i - 1)
+    a.splice(j, 0, e)
+    return { elementos: a }
+  })
   const delEl = id => { cambiar(d => ({ elementos: d.elementos.filter(e => e.id !== id) })); setSel(null) }
 
   const elSel = useMemo(() => doc.elementos.find(e => e.id === sel) || null, [doc.elementos, sel])
@@ -228,7 +247,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     const vis = e => !capasOff[capaDe(e)]
     for (let i = els.length - 1; i >= 0; i--) {
       const e = els[i]
-      if (e.t === 'zone' || !vis(e)) continue
+      if (!vis(e)) continue
       if (e.t === 'sym') {
         const c = esquinas(e)
         if (pointInPoly([wx, wy], c) || c.some((p, k) => distPuntoSeg([wx, wy], p, c[(k + 1) % 4]) < tol)) return e
@@ -236,11 +255,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       else if (e.t === 'text') { const w = ((e.texto || '').length * (e.tam || 0.8) * 0.6) / 2; if (Math.abs(wx - e.x) < w + tol && Math.abs(wy - e.y) < (e.tam || 0.8) + tol) return e }
       else if (e.t === 'cota') { if (distPuntoSeg([wx, wy], e.a, e.b) < tol) return e }
       else if (e.t === 'line') { if (tramos(e.pts, e.cerrado).some(t => distPuntoSeg([wx, wy], t.a, t.b) < tol)) return e }
-    }
-    for (let i = els.length - 1; i >= 0; i--) {
-      const e = els[i]
-      if (e.t !== 'zone' || !vis(e)) continue
-      if (tramos(e.pts, true).some(t => distPuntoSeg([wx, wy], t.a, t.b) < tol) || pointInPoly([wx, wy], e.pts)) return e
+      else if (e.t === 'zone') { if (tramos(e.pts, true).some(t => distPuntoSeg([wx, wy], t.a, t.b) < tol) || pointInPoly([wx, wy], e.pts)) return e }
     }
     return null
   }
@@ -524,6 +539,58 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     updEl(elSel.id, { pts: pts.map((q, k) => (k === bi ? nb : q)) })
   }
 
+
+  function renderEl(e) {
+    if (capasOff[capaDe(e)]) return null
+    if (e.t === 'zone') {
+      const c = centroide(e.pts)
+      return (
+        <g key={e.id}>
+          <polygon points={e.pts.map(p => p.join(',')).join(' ')} fill={e.tipo === 'pasillo' ? 'url(#lyt-hatch)' : (TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro).color} fillOpacity={e.tipo === 'pasillo' ? 1 : 0.8} stroke="#2b3547" strokeWidth={e.tipo === 'pasillo' ? 1.2 : 2.4} strokeDasharray={e.tipo === 'pasillo' ? '6 4' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          {e.nombre && <text x={c[0]} y={c[1]} fontSize={13 / s} fontWeight="700" textAnchor="middle" fill="#37474f" style={{ pointerEvents: 'none' }}>{e.nombre.toUpperCase()}</text>}
+        </g>
+      )
+    }
+    if (e.t === 'line') {
+      const pts = e.pts.map(p => p.join(',')).join(' ')
+      const dash = (ESTILOS_LINEA[e.estilo] || ESTILOS_LINEA.continua).dash
+      const gp = grosorPx(e.grosor)
+      const p = { points: pts, fill: 'none', stroke: e.color || '#2b3547', strokeWidth: gp, strokeDasharray: dash ? dash.map(v => v * Math.max(1, gp / 2.6)).join(' ') : undefined, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: dash ? 'butt' : 'round' }
+      return e.cerrado ? <polygon key={e.id} {...p} /> : <polyline key={e.id} {...p} />
+    }
+    if (e.t === 'sym') {
+      const b = SIMBOLOS[e.simbolo]
+      if (!b) return null
+      const c = cajaDe(e)
+      return (
+        <g key={e.id}>
+          <Prims base={b} el={e} />
+          {e.nombre && <text x={(c.minx + c.maxx) / 2} y={c.maxy + 11 / s} fontSize={11 / s} textAnchor="middle" fontWeight="700" fill="#263238" style={{ pointerEvents: 'none' }}>{e.nombre}</text>}
+        </g>
+      )
+    }
+    if (e.t === 'cota') {
+      const ang = Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]), t = 6 / s
+      return (
+        <g key={e.id}>
+          <line x1={e.a[0]} y1={e.a[1]} x2={e.b[0]} y2={e.b[1]} stroke="#1a73e8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          {[e.a, e.b].map((p, i) => <line key={i} x1={p[0] - Math.sin(ang) * t} y1={p[1] + Math.cos(ang) * t} x2={p[0] + Math.sin(ang) * t} y2={p[1] - Math.cos(ang) * t} stroke="#1a73e8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)}
+          <Pill x={(e.a[0] + e.b[0]) / 2} y={(e.a[1] + e.b[1]) / 2} s={s} texto={`${fmtM(dist(e.a, e.b))} m`} />
+        </g>
+      )
+    }
+    if (e.t === 'text') return <text key={e.id} x={e.x} y={e.y} fontSize={Math.max(e.tam || 0.8, 9 / s)} textAnchor="middle" fill="#1d2433" style={{ pointerEvents: 'none' }}>{e.texto}</text>
+    if (e.t === 'poi') {
+      return (
+        <g key={e.id} style={{ pointerEvents: 'none' }}>
+          <circle cx={e.x} cy={e.y} r={7 / s} fill="#f57c00" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <text x={e.x} y={e.y - 11 / s} fontSize={11 / s} textAnchor="middle" fontWeight="700" fill="#e65100">{e.nombre}</text>
+        </g>
+      )
+    }
+    return null
+  }
+
   const clases = 'lyt-root'
   return (
     <div className={clases}>
@@ -609,7 +676,8 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
         <div className="lyt-centro" ref={wrapRef}>
           <svg
             ref={svgRef} width={size.w} height={size.h}
-            style={{ touchAction: 'none', background: '#fff', display: 'block', cursor: tool === 'select' ? 'default' : 'crosshair' }}
+            style={{ touchAction: 'none', background: '#fff', display: 'block', userSelect: 'none', WebkitUserSelect: 'none', cursor: tool === 'select' ? 'default' : 'crosshair' }}
+            onDragStart={e => e.preventDefault()}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}
           >
             <defs>
@@ -626,48 +694,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
 
               {doc.fondo && !capasOff.fondo && <image href={doc.fondo.url} x={doc.fondo.x} y={doc.fondo.y} width={doc.fondo.ancho} height={doc.fondo.alto} opacity={doc.fondo.opacidad ?? 0.5} preserveAspectRatio="none" style={{ pointerEvents: 'none' }} />}
 
-              {doc.elementos.filter(e => e.t === 'zone' && !capasOff[capaDe(e)]).map(e => (
-                <polygon key={e.id} points={e.pts.map(p => p.join(',')).join(' ')} fill={e.tipo === 'pasillo' ? 'url(#lyt-hatch)' : (TIPOS_ZONA[e.tipo] || TIPOS_ZONA.otro).color} fillOpacity={e.tipo === 'pasillo' ? 1 : 0.8} stroke="#2b3547" strokeWidth={e.tipo === 'pasillo' ? 1.2 : 2.4} strokeDasharray={e.tipo === 'pasillo' ? '6 4' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-              ))}
-              {doc.elementos.filter(e => e.t === 'zone' && e.nombre && !capasOff[capaDe(e)]).map(e => {
-                const c = centroide(e.pts)
-                return <text key={'n' + e.id} x={c[0]} y={c[1]} fontSize={13 / s} fontWeight="700" textAnchor="middle" fill="#37474f" style={{ pointerEvents: 'none' }}>{e.nombre.toUpperCase()}</text>
-              })}
-              {doc.elementos.filter(e => e.t === 'line' && !capasOff.lineas).map(e => {
-                const pts = e.pts.map(p => p.join(',')).join(' ')
-                const dash = (ESTILOS_LINEA[e.estilo] || ESTILOS_LINEA.continua).dash
-                const gp = grosorPx(e.grosor)
-                const p = { points: pts, fill: 'none', stroke: e.color || '#2b3547', strokeWidth: gp, strokeDasharray: dash ? dash.map(v => v * Math.max(1, gp / 2.6)).join(' ') : undefined, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round', strokeLinecap: dash ? 'butt' : 'round' }
-                return e.cerrado ? <polygon key={e.id} {...p} /> : <polyline key={e.id} {...p} />
-              })}
-              {doc.elementos.filter(e => e.t === 'sym' && !capasOff.simbolos).map(e => {
-                const b = SIMBOLOS[e.simbolo]
-                if (!b) return null
-                const c = cajaDe(e)
-                return (
-                  <g key={e.id}>
-                    <Prims base={b} el={e} />
-                    {e.nombre && <text x={(c.minx + c.maxx) / 2} y={c.maxy + 11 / s} fontSize={11 / s} textAnchor="middle" fontWeight="700" fill="#263238" style={{ pointerEvents: 'none' }}>{e.nombre}</text>}
-                  </g>
-                )
-              })}
-              {doc.elementos.filter(e => e.t === 'cota' && !capasOff.cotas).map(e => {
-                const ang = Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]), t = 6 / s
-                return (
-                  <g key={e.id}>
-                    <line x1={e.a[0]} y1={e.a[1]} x2={e.b[0]} y2={e.b[1]} stroke="#1a73e8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                    {[e.a, e.b].map((p, i) => <line key={i} x1={p[0] - Math.sin(ang) * t} y1={p[1] + Math.cos(ang) * t} x2={p[0] + Math.sin(ang) * t} y2={p[1] - Math.cos(ang) * t} stroke="#1a73e8" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)}
-                    <Pill x={(e.a[0] + e.b[0]) / 2} y={(e.a[1] + e.b[1]) / 2} s={s} texto={`${fmtM(dist(e.a, e.b))} m`} />
-                  </g>
-                )
-              })}
-              {doc.elementos.filter(e => e.t === 'text' && !capasOff.textos).map(e => <text key={e.id} x={e.x} y={e.y} fontSize={Math.max(e.tam || 0.8, 9 / s)} textAnchor="middle" fill="#1d2433" style={{ pointerEvents: 'none' }}>{e.texto}</text>)}
-              {doc.elementos.filter(e => e.t === 'poi' && !capasOff.textos).map(e => (
-                <g key={e.id} style={{ pointerEvents: 'none' }}>
-                  <circle cx={e.x} cy={e.y} r={7 / s} fill="#f57c00" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                  <text x={e.x} y={e.y - 11 / s} fontSize={11 / s} textAnchor="middle" fontWeight="700" fill="#e65100">{e.nombre}</text>
-                </g>
-              ))}
+              {doc.elementos.map(renderEl)}
               {!capasOff.recorridos && doc.recorridos.map(r => (
                 <g key={r.id} style={{ pointerEvents: 'none' }}>
                   <polyline points={r.pts.map(p => p.join(',')).join(' ')} fill="none" stroke="#f57c00" strokeWidth="3" strokeDasharray="8 5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
@@ -798,6 +825,14 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
                       <div className="lyt-nota">Cambiar un largo mueve el punto final de ese tramo; escribí la medida exacta (ej: 1,78).</div>
                     </>
                   )}
+                  <div className="lyt-h">Orden (superposición)</div>
+                  <div className="lyt-fila" style={{ flexWrap: 'wrap' }}>
+                    <button className="lyt-b" onClick={() => moverOrden(elSel.id, 'frente')}>⤒ Al frente</button>
+                    <button className="lyt-b" onClick={() => moverOrden(elSel.id, 'subir')}>↑ Subir</button>
+                    <button className="lyt-b" onClick={() => moverOrden(elSel.id, 'bajar')}>↓ Bajar</button>
+                    <button className="lyt-b" onClick={() => moverOrden(elSel.id, 'fondo')}>⤓ Al fondo</button>
+                  </div>
+                  <div className="lyt-nota">Lo que está más abajo en la lista queda tapado por lo que está arriba.</div>
                   <div className="lyt-fila" style={{ marginTop: 10 }}>
                     <button className="lyt-b" onClick={() => {
                       const c = clon(elSel); c.id = uid()
@@ -901,8 +936,10 @@ function Calib({ medido, onAplicar, onCancelar }) {
 }
 
 const CSS = `
-.lyt-root{display:flex;flex-direction:column;height:calc(100dvh - 58px);min-height:420px;background:#eef1f6;font-size:13px;color:#1d2433;position:relative}
+.lyt-root{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;height:calc(100dvh - 58px - var(--lyt-extra,0px));min-height:420px;background:#eef1f6;font-size:13px;color:#1d2433;position:relative}
 .lyt-root *{box-sizing:border-box}
+.lyt-root input,.lyt-root select,.lyt-root textarea{user-select:text;-webkit-user-select:text}
+.lyt-root svg text{user-select:none;-webkit-user-select:none}
 .lyt-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:#fff;border-bottom:1px solid #dde3ee}
 .lyt-grow{flex:1}
 .lyt-nombre{font-size:14px;font-weight:700;border:1px solid #dde3ee;border-radius:6px;padding:6px 8px;min-width:140px;max-width:240px}

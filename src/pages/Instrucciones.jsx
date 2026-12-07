@@ -207,6 +207,7 @@ function PanelAdmin() {
         <InfoRow color={C} title="Símbolos" desc="Baúl con buscador por categoría (estructura, seguridad, producción, almacenaje y servicios): columnas, puertas, salidas, extintores, máquinas, estanterías, etc. Se mueven arrastrando y se les cambia nombre, tamaño y rotación en Propiedades." />
         <InfoRow color={C} title="Recorridos y distancias" desc="'Punto de interés' marca un lugar (ej: OMS-2). 'Recorrido' calcula el camino más corto por los pasillos entre dos elementos (distancia, giros y tiempo a pie) y se puede guardar. 'Medir' da la distancia centro a centro y borde a borde." />
         <InfoRow color={C} title="Plano de fondo" desc="Pestaña Fondo: subís un plano o foto desde arriba, marcás dos puntos de una distancia conocida y 'Calibrar' ajusta la escala para calcar encima." />
+        <InfoRow color={C} title="Pestañas y orden" desc="Arriba de la pantalla hay una pestaña por layout ('＋' nuevo, 'Duplicar' para armar una propuesta, 'Eliminar'). En Propiedades, 'Orden' manda un elemento al frente o al fondo cuando se superponen." />
         <InfoRow color={C} title="Exportar" desc="PDF (A4 o A3, con cajetín y escala) y DXF para CAD, en metros y con capas. El layout se guarda solo en Firestore (config/layout_planta)." />
       </SectionCard>
 

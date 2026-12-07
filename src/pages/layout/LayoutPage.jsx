@@ -5,7 +5,7 @@ import { db } from '../../firebase'
 import Header from '../../components/Header'
 import { useAuth } from '../../context/AuthContext'
 import { compressImage } from '../../utils/compressImage'
-import LayoutEditor from './LayoutEditor'
+import LayoutTabs from './LayoutTabs'
 
 // El plano de fondo (foto o PDF) va a Cloudinary, como todas las imágenes de la app.
 async function subirFondo(file) {
@@ -51,7 +51,7 @@ export default function LayoutPage() {
   async function guardar(d) {
     setEstado('guardando')
     try {
-      await setDoc(DOC(), { datos: JSON.stringify(d), nombre: d.nombre || '', v: 1, actualizadoEn: serverTimestamp(), actualizadoPor: user?.display || '' })
+      await setDoc(DOC(), { datos: JSON.stringify({ v: 2, layouts: d.layouts, activo: d.activo }), v: 2, actualizadoEn: serverTimestamp(), actualizadoPor: user?.display || '' })
       pendiente.current = false
       setEstado(e => (pendiente.current ? 'sin-guardar' : 'guardado'))
     } catch (e) {
@@ -80,7 +80,7 @@ export default function LayoutPage() {
       <Header title="🗺️ Layout de planta" back="/" />
       {error && <div className="login-error" style={{ margin: 12 }}>⚠️ {error}</div>}
       {!inicial && !error && <div style={{ padding: 20, color: 'var(--text-secondary)' }}>Cargando layout…</div>}
-      {inicial && <LayoutEditor initial={inicial} onChange={onChange} estado={estado} onGuardar={onGuardar} usuario={user?.display} onSubirFondo={subirFondo} />}
+      {inicial && <LayoutTabs inicial={inicial} onData={onChange} estado={estado} onGuardar={onGuardar} usuario={user?.display} onSubirFondo={subirFondo} />}
     </div>
   )
 }
