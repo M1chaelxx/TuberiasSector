@@ -7,14 +7,12 @@
 1. Ejecutar `npm run build` para generar el `dist/`
 2. Enviar siempre el dist:
    - `TubySol_V###_dist.zip` → contenido de `dist/` (para subir a Cloudflare Pages) — **en cada versión**
-3. Enviar el source cada 3 versiones (V159, V162, V165…):
-   - `TuberiasSector_SOURCE_V###.zip` → código fuente completo sin `node_modules/` ni `dist/`
+3. **No se envía el source en zip**: el código fuente ya está en GitHub (se sube con cada versión). Solo mandarlo si el usuario lo pide.
 
 ### Nomenclatura de los zips
 
 ```
 TubySol_V153_dist.zip          ← dist para Cloudflare
-TuberiasSector_SOURCE_V153.zip ← código fuente completo
 ```
 
 ### Ruta del scratchpad para los zips
@@ -31,13 +29,6 @@ VER="V###"
 
 # Dist
 zip -r "$SCRATCHPAD/TubySol_${VER}_dist.zip" dist/
-
-# Fuente completa
-zip -r "$SCRATCHPAD/TuberiasSector_SOURCE_${VER}.zip" . \
-  --exclude ".git/*" \
-  --exclude "node_modules/*" \
-  --exclude "dist/*" \
-  --exclude "test-results/*"
 ```
 
 ## Stack técnico
