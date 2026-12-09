@@ -140,6 +140,10 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
   const [errFondo, setErrFondo] = useState('')
   const [panelIzq, setPanelIzq] = useState(false)
   const [panelDer, setPanelDer] = useState(false)
+  // en pantalla ancha el panel de la derecha se puede ocultar para tener más lugar de dibujo
+  const [derOculto, setDerOculto] = useState(() => { try { return localStorage.getItem('tubysol_layout_derOculto') === '1' } catch { return false } })
+  useEffect(() => { try { localStorage.setItem('tubysol_layout_derOculto', derOculto ? '1' : '0') } catch { /* sin almacenamiento */ } }, [derOculto])
+  const mostrarDer = () => { setPanelDer(true); setDerOculto(false) }
   const [msg, setMsg] = useState('')
   const [multi, setMulti] = useState([])
   const [guias, setGuias] = useState(null)
@@ -465,11 +469,11 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       if (tool === 'recorrido') {
         const res = calcRecorrido(docRef.current.elementos, prev.A.p, pt.p)
         setRuta({ A: prev.A, B: pt, res })
-        setTab('rutas'); setPanelDer(true)
+        setTab('rutas'); mostrarDer()
       } else {
         const d = prev.A.el && pt.el ? distEntre(prev.A.el, pt.el) : { centros: dist(prev.A.p, pt.p), bordes: dist(prev.A.p, pt.p) }
         setMedida({ A: prev.A, B: pt, res: d, fin: true })
-        setTab('rutas'); setPanelDer(true)
+        setTab('rutas'); mostrarDer()
       }
       return
     }
@@ -482,7 +486,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       const id = tool.slice(4)
       const b = SIMBOLOS[id]
       addEl({ id: uid(), t: 'sym', simbolo: id, x: snapV(w.x * 2, snapOn) / 2, y: snapV(w.y * 2, snapOn) / 2, w: b.w, h: b.h, rot: 0, nombre: '' })
-      setTab('props'); setPanelDer(true)
+      setTab('props'); mostrarDer()
     }
   }
 
@@ -791,6 +795,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
           <button className="lyt-b" onClick={() => exportar('pdf')}>PDF</button>
           <button className="lyt-b" onClick={() => exportar('dxf')}>DXF</button>
           <button className="lyt-b pri" onClick={onGuardar}>💾 Guardar</button>
+          <button className={`lyt-b only-d ${derOculto ? '' : 'on'}`} onClick={() => setDerOculto(v => !v)} title={derOculto ? 'Mostrar el panel de propiedades' : 'Ocultar el panel de propiedades para dibujar con más espacio'}>{derOculto ? '◧ Mostrar panel' : '◨ Ocultar panel'}</button>
         </div>
       </div>
 
@@ -814,7 +819,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
               <select className="lyt-sel" value={tipoZona} onChange={e => setTipoZona(e.target.value)}>
                 {Object.entries(tipos).filter(([k]) => k !== 'pasillo').map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
               </select>
-              <button className="lyt-c" onClick={() => { setTab('plano'); setPanelDer(true); setPanelIzq(false) }}>✎ Editar tipos</button>
+              <button className="lyt-c" onClick={() => { setTab('plano'); mostrarDer(); setPanelIzq(false) }}>✎ Editar tipos</button>
             </div>
           )}
           <button className="lyt-acc-h" onClick={() => setEstiloAbierto(v => !v)}><span>{estiloVisible ? '▾' : '▸'}</span> Estilo de línea</button>
@@ -1015,7 +1020,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
         </div>
 
         {/* propiedades */}
-        <div className={`lyt-der ${panelDer ? 'open' : ''}`}>
+        <div className={`lyt-der ${panelDer ? 'open' : ''} ${derOculto ? 'oculto' : ''}`}>
           <button className="lyt-cerrar" onClick={() => setPanelDer(false)} title="Cerrar">⌄</button>
           <div className="lyt-tabs">
             {[['props', 'Propiedades'], ['rutas', 'Recorridos'], ['plano', 'Rótulo y leyenda'], ['fondo', 'Fondo'], ['capas', 'Capas']].map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
@@ -1448,7 +1453,11 @@ const CSS = `
 .lyt-val-in,.lyt-tit-in{width:100%;border:1px solid #cfd6e4;border-radius:6px;padding:5px 7px;font-size:12.5px}
 .lyt-tit-in{width:auto;flex:1;min-width:0}
 .only-m{display:none}
+.lyt-der.oculto{display:none}
 @media (max-width:900px){
+  .only-d{display:none}
+  .lyt-der.oculto{display:none}
+  .lyt-der.oculto.open{display:block}
   .lyt-top{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:5px;padding:5px 8px}
   .lyt-top1{display:flex;gap:6px;align-items:center}
   .lyt-top1 .lyt-nombre{flex:1;min-width:0;max-width:none}

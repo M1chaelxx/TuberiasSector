@@ -60,6 +60,11 @@ zip -r "$SCRATCHPAD/TubySol_${VER}_dist.zip" dist/
 
 ## Versión actual
 
+V323 — Layout de planta: se puede ocultar el panel de la derecha:
+- Pedido: poder ocultar o mostrar el panel de la derecha (Propiedades, Recorridos, Rótulo y leyenda, Fondo, Capas) para tener más lugar de dibujo
+- `LayoutEditor.jsx`: botón **"◨ Ocultar panel" / "◧ Mostrar panel"** al final de la barra superior (solo pantalla ancha, clase `only-d`); estado `derOculto` recordado en `localStorage` (`tubysol_layout_derOculto`, preferencia de cada navegador). El lienzo se ensancha solo (ResizeObserver). Si el panel está oculto y se calcula un **recorrido**, se mide una **distancia**, se coloca un **símbolo** o se toca "✎ Editar tipos", se vuelve a mostrar (`mostrarDer()`) porque ahí el resultado está en el panel. En celular no cambia: sigue el botón "⚙ Propiedades" y la hoja inferior (la preferencia de ocultar se ignora)
+- Verificado en Chromium: ancho del lienzo 780 → 1070 px al ocultar, se mantiene tras recargar, vuelve al mostrar; en celular el botón no aparece y la hoja abre normal
+
 V322 — Layout de planta: guías inteligentes al arrastrar (alineación, distancias y misma separación):
 - Pedido: guías como en PowerPoint para acomodar elementos en línea o a ciertas distancias (se mostró una imagen ilustrativa antes de programarlo). Quedaron **fuera por ahora**: las guías fijas propias que se ponen a mano (punto 3 de la imagen)
 - Nuevo `layoutGuias.js` (`calcularGuias`, sin React): al mover uno o varios elementos busca alineación de borde izquierdo/centro/borde derecho y superior/centro/inferior contra los demás elementos (de las zonas solo cuentan los bordes; el pasillo y los elementos de capas ocultas no cuentan) con un imán de 8 px (se convierte a metros según el zoom). También busca la **misma separación**: entre el vecino de cada lado (queda centrado) o igual a la separación que ya hay entre el vecino y el siguiente. Hace pasadas x → y → x para que el espaciado use la posición ya alineada
@@ -793,4 +798,4 @@ Nota: si se detectan más pérdidas de funcionalidad tras futuros refactors, com
 ## Convención de versiones
 
 Incrementar el número de versión (V###) en cada commit significativo.
-Siguiente versión a usar: **V323**.
+Siguiente versión a usar: **V324**.
