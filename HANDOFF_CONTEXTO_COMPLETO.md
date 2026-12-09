@@ -1,7 +1,7 @@
 # TuberiasSector — Documento de Contexto Completo
 
 > **Propósito:** Este documento permite retomar el proyecto desde cero, sin ningún contexto previo.  
-> **Versión actual:** V321 (ver sección 19 — actualización de octubre 2026; las secciones 1 a 18 son de V150 y quedaron parcialmente desactualizadas, la fuente de verdad de cada versión es `CLAUDE.md`)  
+> **Versión actual:** V322 (ver sección 19 — actualización de octubre 2026; las secciones 1 a 18 son de V150 y quedaron parcialmente desactualizadas, la fuente de verdad de cada versión es `CLAUDE.md`)  
 > **Fecha:** Julio 2026 (actualizado Octubre 2026)
 
 ---

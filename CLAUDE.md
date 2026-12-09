@@ -60,6 +60,13 @@ zip -r "$SCRATCHPAD/TubySol_${VER}_dist.zip" dist/
 
 ## Versión actual
 
+V322 — Layout de planta: guías inteligentes al arrastrar (alineación, distancias y misma separación):
+- Pedido: guías como en PowerPoint para acomodar elementos en línea o a ciertas distancias (se mostró una imagen ilustrativa antes de programarlo). Quedaron **fuera por ahora**: las guías fijas propias que se ponen a mano (punto 3 de la imagen)
+- Nuevo `layoutGuias.js` (`calcularGuias`, sin React): al mover uno o varios elementos busca alineación de borde izquierdo/centro/borde derecho y superior/centro/inferior contra los demás elementos (de las zonas solo cuentan los bordes; el pasillo y los elementos de capas ocultas no cuentan) con un imán de 8 px (se convierte a metros según el zoom). También busca la **misma separación**: entre el vecino de cada lado (queda centrado) o igual a la separación que ya hay entre el vecino y el siguiente. Hace pasadas x → y → x para que el espaciado use la posición ya alineada
+- En pantalla (`LayoutEditor.jsx`): líneas rosas punteadas de las alineaciones, flechas con la medida a los vecinos más cercanos (rosa si es una separación igual, gris si no; hasta 40 m), y un cartel abajo ("Alineado con Puesto 1 · borde superior | Misma separación · 2,5 m"). Botones **"Guías"** (imán + líneas) y **"Distancias"** en la barra, recordados en `localStorage` (preferencia de cada navegador); **Alt** mientras se arrastra = mover libre. Aplica al gesto de mover (`mover` y `moverMulti`); no cambia el arrastre de vértices ni el dibujo de figuras nuevas. Con "Ajuste 1 m" prendido el imán de las guías pisa la cuadrícula solo cuando está cerca de una guía
+- El movimiento usa `trasladar()` también para un solo elemento (antes sumaba a mano); mismo resultado
+- Verificado en Chromium con datos de prueba: tres puestos, arrastrar el tercero quedó en la posición alineada y a igual separación (2,5 m), con los botones apagados se mueve libre y con Alt también; captura revisada. No se probó con el dedo en celular/tablet físicos (en táctil no hay Alt)
+
 V321 — Layout de planta: rótulo (cajetín) del PDF elegible y editable:
 - Pedido: poder elegir o editar la plantilla del rótulo que se imprime al exportar (antes era fijo: plano, escala, fecha, revisión y dibujó)
 - Nueva sección "Rótulo del PDF" en la pestaña **"Rótulo y leyenda"** (antes "Leyenda y tipos"): 4 plantillas (**Estándar** 20 mm de alto, **Completo** 30 mm en dos filas, **Compacto** 12 mm, **Sin rótulo**), vista previa en vivo, campos que se prenden/apagan (escala automática, fecha, revisión, dibujó, aprobó, proyecto, sector y 2 campos libres con nombre editable), valor de cada campo y texto del pie ("Midea Carrier · Planta Río Grande…" por defecto, solo en la plantilla Estándar), y "↺ Restablecer rótulo"
@@ -786,4 +793,4 @@ Nota: si se detectan más pérdidas de funcionalidad tras futuros refactors, com
 ## Convención de versiones
 
 Incrementar el número de versión (V###) en cada commit significativo.
-Siguiente versión a usar: **V322**.
+Siguiente versión a usar: **V323**.

@@ -9,6 +9,7 @@ import {
   PLANTILLAS_ROTULO, CAMPOS_ROTULO, rotuloDe, celdasRotulo, filasRotulo,
 } from './layoutSymbols'
 import { exportarLayoutPDF, exportarLayoutDXF, resumenZona } from './layoutExport'
+import { calcularGuias } from './layoutGuias'
 
 export const LAYOUT_VACIO = { nombre: 'Layout de planta', rev: 'A', elementos: [], recorridos: [], fondo: null, velocidad: 1.2 }
 
@@ -141,6 +142,11 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
   const [panelDer, setPanelDer] = useState(false)
   const [msg, setMsg] = useState('')
   const [multi, setMulti] = useState([])
+  const [guias, setGuias] = useState(null)
+  const leerPref = (k, d) => { try { const v = localStorage.getItem('tubysol_layout_' + k); return v == null ? d : v === '1' } catch { return d } }
+  const [guiasOn, setGuiasOn] = useState(() => leerPref('guias', true))
+  const [distOn, setDistOn] = useState(() => leerPref('dist', true))
+  useEffect(() => { try { localStorage.setItem('tubysol_layout_guias', guiasOn ? '1' : '0'); localStorage.setItem('tubysol_layout_dist', distOn ? '1' : '0') } catch { /* sin almacenamiento */ } }, [guiasOn, distOn])
   const [marquee, setMarquee] = useState(null)
   const [filaCfg, setFilaCfg] = useState({ cols: 3, rows: 1, gx: 0, gy: 0, dx: 1, dy: 1, numerar: true })
   const [sepFija, setSepFija] = useState(0.5)
@@ -209,6 +215,11 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     if (libres.length < els.length) avisar('Los bloqueados no se borraron')
   }
   const movibles = ids => elsDe(ids).filter(e => !e.bloq)
+  const nombreGuia = e => (e.t === 'zone' ? (e.nombre || 'la zona') : nombreEl(e) === 'Punto libre' ? (e.t === 'line' ? 'una línea' : e.t === 'cota' ? 'una cota' : 'el texto') : nombreEl(e))
+  const armarStatics = ids => docRef.current.elementos
+    .filter(e => !ids.includes(e.id) && visible(e) && !(e.t === 'zone' && e.tipo === 'pasillo'))
+    .map(e => ({ e, c: cajaDe(e), zona: e.t === 'zone', nombre: nombreGuia(e) }))
+    .filter(k => k.c)
   function alinear(modo) {
     const els = movibles(multi)
     if (els.length < 2) { avisar('Elegí al menos 2 elementos sin bloquear'); return }
@@ -499,7 +510,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       if (h) {
         setSel(h.id); setTab('props')
         // un elemento bloqueado no se arrastra: el gesto mueve la vista
-        gest.current = h.bloq ? { ...base, type: 'tap' } : { ...base, type: 'mover', id: h.id, w0: [w.x, w.y], orig: clon(h), deshecho: false }
+        gest.current = h.bloq ? { ...base, type: 'tap' } : { ...base, type: 'mover', id: h.id, w0: [w.x, w.y], orig: clon(h), deshecho: false, statics: armarStatics([h.id]) }
         return
       }
       gest.current = { ...base, type: 'tap' }
@@ -511,7 +522,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
         if (multi.includes(h.id) && !h.bloq) {
           const origs = {}
           multi.forEach(id => { const el = docRef.current.elementos.find(x => x.id === id); if (el && !el.bloq) origs[id] = clon(el) })
-          gest.current = { ...base, type: 'moverMulti', id: h.id, w0: [w.x, w.y], origs, deshecho: false }
+          gest.current = { ...base, type: 'moverMulti', id: h.id, w0: [w.x, w.y], origs, deshecho: false, statics: armarStatics(Object.keys(origs)) }
         } else gest.current = { ...base, type: 'tapMulti', id: h.id }
       } else gest.current = { ...base, type: 'marquee', ini: [w.x, w.y] }
       return
@@ -565,6 +576,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       if (!g.deshecho) { guardarUndo(); g.deshecho = true }
       let dx = w.x - g.w0[0], dy = w.y - g.w0[1]
       if (snapOn) { dx = Math.round(dx * 2) / 2; dy = Math.round(dy * 2) / 2 } else { dx = Math.round(dx * 100) / 100; dy = Math.round(dy * 100) / 100 }
+      if (!e.altKey && (guiasOn || distOn)) { const r = calcularGuias(g.statics, Object.values(g.origs), dx, dy, 8 / viewRef.current.s, { guias: guiasOn, dist: distOn }); dx = r.dx; dy = r.dy; setGuias(r) } else setGuias(null)
       mutar(d => ({ elementos: d.elementos.map(el => (g.origs[el.id] ? trasladar(g.origs[el.id], dx, dy) : el)) }))
     } else if (g.type === 'marquee' && g.movido) {
       setMarquee({ a: g.ini, b: [w.x, w.y] })
@@ -573,14 +585,8 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       let dx = w.x - g.w0[0], dy = w.y - g.w0[1]
       if (snapOn) { dx = Math.round(dx * 2) / 2; dy = Math.round(dy * 2) / 2 } else { dx = Math.round(dx * 100) / 100; dy = Math.round(dy * 100) / 100 }
       const o = g.orig
-      mutar(d => ({
-        elementos: d.elementos.map(el => {
-          if (el.id !== g.id) return el
-          if (o.t === 'line' || o.t === 'zone') return { ...el, pts: o.pts.map(([x, y]) => [x + dx, y + dy]) }
-          if (o.t === 'cota') return { ...el, a: [o.a[0] + dx, o.a[1] + dy], b: [o.b[0] + dx, o.b[1] + dy] }
-          return { ...el, x: o.x + dx, y: o.y + dy }
-        }),
-      }))
+      if (!e.altKey && (guiasOn || distOn)) { const r = calcularGuias(g.statics, [o], dx, dy, 8 / viewRef.current.s, { guias: guiasOn, dist: distOn }); dx = r.dx; dy = r.dy; setGuias(r) } else setGuias(null)
+      mutar(d => ({ elementos: d.elementos.map(el => (el.id === g.id ? trasladar(o, dx, dy) : el)) }))
     }
   }
 
@@ -590,6 +596,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     const g = gest.current
     if (g?.type === 'pinch') { if (pointers.current.size < 2) gest.current = null; return }
     gest.current = null
+    setGuias(null)
     if (!g) return
     if (g.type === 'rect') {
       const a = g.ini, b = puntoSnap(w.x, w.y, null, false)
@@ -615,7 +622,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
       setMulti(m => [...new Set([...m, ...dentro])])
     }
   }
-  function onCancel(e) { pointers.current.delete(e.pointerId); gest.current = null; setRectIni(null); setMarquee(null) }
+  function onCancel(e) { pointers.current.delete(e.pointerId); gest.current = null; setRectIni(null); setMarquee(null); setGuias(null) }
 
   // teclado
   useEffect(() => {
@@ -773,6 +780,8 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
           <button className="lyt-b" title="Rehacer" disabled={!redo.current.length} onClick={rehacer}>↷</button>
           <button className={`lyt-b ${snapOn ? 'on' : ''}`} onClick={() => setSnapOn(v => !v)} title="Ajusta los puntos a la cuadrícula de 1 m">Ajuste 1 m</button>
           <button className={`lyt-b ${ortho ? 'on' : ''}`} onClick={() => setOrtho(v => !v)} title="Fuerza líneas horizontales y verticales">Ortogonal</button>
+          <button className={`lyt-b ${guiasOn ? 'on' : ''}`} onClick={() => setGuiasOn(v => !v)} title="Líneas guía y imán al alinear con otros elementos mientras arrastrás (Alt = mover libre)">Guías</button>
+          <button className={`lyt-b ${distOn ? 'on' : ''}`} onClick={() => setDistOn(v => !v)} title="Muestra la distancia a los elementos vecinos mientras arrastrás">Distancias</button>
           <button className="lyt-b" onClick={() => zoomCentro(1 / 1.3)}>−</button>
           <button className="lyt-b" onClick={() => zoomCentro(1.3)}>＋</button>
           <button className="lyt-b" onClick={ajustarVista}>Ajustar</button>
@@ -929,6 +938,29 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
                 </g>
               )}
 
+              {/* guías inteligentes */}
+              {guias && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {guias.v.map((l, i) => <line key={'v' + i} x1={l.pos} y1={l.desde} x2={l.pos} y2={l.hasta} stroke="#e91e63" strokeWidth="1.4" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" />)}
+                  {guias.h.map((l, i) => <line key={'h' + i} x1={l.desde} y1={l.pos} x2={l.hasta} y2={l.pos} stroke="#e91e63" strokeWidth="1.4" strokeDasharray="7 4" vectorEffect="non-scaling-stroke" />)}
+                  {guias.dist.map((d, i) => {
+                    const col = d.igual ? '#e91e63' : '#607d8b'
+                    const t = 5 / s
+                    const x1 = d.a === 'x' ? d.from : d.o, y1 = d.a === 'x' ? d.o : d.from
+                    const x2 = d.a === 'x' ? d.to : d.o, y2 = d.a === 'x' ? d.o : d.to
+                    const tx = d.a === 'x' ? 0 : t, ty = d.a === 'x' ? t : 0
+                    return (
+                      <g key={'d' + i}>
+                        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={col} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+                        <line x1={x1 - tx} y1={y1 - ty} x2={x1 + tx} y2={y1 + ty} stroke={col} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+                        <line x1={x2 - tx} y1={y2 - ty} x2={x2 + tx} y2={y2 + ty} stroke={col} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+                        <Pill x={(x1 + x2) / 2} y={(y1 + y2) / 2} s={s} texto={`${fmtM(d.val)} m`} color={col} />
+                      </g>
+                    )
+                  })}
+                </g>
+              )}
+
               {/* selección múltiple */}
               {tool === 'multi' && multi.map(id => {
                 const e = doc.elementos.find(x => x.id === id)
@@ -963,6 +995,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
             </g>
           </svg>
 
+          {guias?.txt && <div className="lyt-guiatxt">{guias.txt}</div>}
           {/* ayuda y trazo */}
           <div className="lyt-ayuda">{AYUDA[tool.startsWith('sym:') ? 'poi' : tool] && (tool.startsWith('sym:') ? `Tocá donde va: ${SIMBOLOS[tool.slice(4)].nombre}` : AYUDA[tool])}</div>
           {draft.length > 0 && ['line', 'zone', 'pasillo'].includes(tool) && (
@@ -1402,6 +1435,7 @@ const CSS = `
 .lyt-acc .lyt-sims{margin:0;padding:6px}
 .lyt-izq > .lyt-acc-h{margin-top:12px;background:none;padding:2px 0;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#667}
 .lyt-cerrar{display:none}
+.lyt-guiatxt{position:absolute;left:50%;transform:translateX(-50%);bottom:34px;background:#e91e63;color:#fff;font-weight:700;font-size:12px;border-radius:14px;padding:5px 14px;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;z-index:5}
 .lyt-plant{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .lyt-pl{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid #cfd6e4;background:#fff;border-radius:8px;padding:7px 8px;cursor:pointer;font-size:11px;color:#667}
 .lyt-pl b{font-size:12.5px;color:#1d2433}
