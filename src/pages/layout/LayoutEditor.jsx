@@ -6,6 +6,7 @@ import {
 import {
   SIMBOLOS, SIMBOLO_IDS, CATEGORIAS, TIPOS_ZONA, ESTILOS_LINEA, GROSORES, COLORES,
   tiposZonaDe, tipoZonaDe, datosLeyenda,
+  PLANTILLAS_ROTULO, CAMPOS_ROTULO, rotuloDe, celdasRotulo, filasRotulo,
 } from './layoutSymbols'
 import { exportarLayoutPDF, exportarLayoutDXF, resumenZona } from './layoutExport'
 
@@ -277,6 +278,12 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
     setTool('multi'); setSel(null); setMulti([...ids, ...nuevos.map(n => n.id)])
     avisar(`✔ ${nuevos.length} copias creadas`)
   }
+  // rótulo del PDF (plantilla y campos)
+  const rot = rotuloDe(doc)
+  const setRot = patch => setDoc(d => { const r = rotuloDe(d); return { ...d, rotulo: { ...r, ...patch } } })
+  const setCampo = (id, on) => setRot({ campos: { ...rot.campos, [id]: on } })
+  const setValor = (id, v) => setRot({ valores: { ...rot.valores, [id]: v } })
+  const setTitulo = (id, v) => setRot({ titulos: { ...rot.titulos, [id]: v } })
   // tipos de zona editables
   const baseTipos = d => d.tiposZona || clon(TIPOS_ZONA)
   const editarTipo = (k, patch) => mutar(d => { const b = baseTipos(d); return { tiposZona: { ...b, [k]: { ...b[k], ...patch } } } })
@@ -978,7 +985,7 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
         <div className={`lyt-der ${panelDer ? 'open' : ''}`}>
           <button className="lyt-cerrar" onClick={() => setPanelDer(false)} title="Cerrar">⌄</button>
           <div className="lyt-tabs">
-            {[['props', 'Propiedades'], ['rutas', 'Recorridos'], ['plano', 'Leyenda y tipos'], ['fondo', 'Fondo'], ['capas', 'Capas']].map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
+            {[['props', 'Propiedades'], ['rutas', 'Recorridos'], ['plano', 'Rótulo y leyenda'], ['fondo', 'Fondo'], ['capas', 'Capas']].map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>)}
           </div>
 
           {tab === 'props' && (
@@ -1135,7 +1142,44 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
 
           {tab === 'plano' && (
             <div className="lyt-pan">
-              <div className="lyt-h" style={{ marginTop: 0 }}>Tipos de zona</div>
+              <div className="lyt-h" style={{ marginTop: 0 }}>Rótulo del PDF</div>
+              <div className="lyt-plant">
+                {Object.entries(PLANTILLAS_ROTULO).map(([k, v]) => (
+                  <button key={k} className={`lyt-pl ${rot.plantilla === k ? 'on' : ''}`} onClick={() => setRot({ plantilla: k })}>
+                    <b>{v.nombre}</b><span>{v.desc}</span>
+                  </button>
+                ))}
+              </div>
+              {rot.plantilla !== 'ninguno' && (
+                <>
+                  <RotuloPrev doc={doc} usuario={usuario} />
+                  <div className="lyt-h">Campos del rótulo</div>
+                  {CAMPOS_ROTULO.filter(c => !c.fijo).map(c => (
+                    <div key={c.id} className="lyt-campo">
+                      <label className="lyt-f chk" style={{ marginBottom: 2 }}>
+                        <input type="checkbox" checked={!!rot.campos[c.id]} onChange={e => setCampo(c.id, e.target.checked)} />
+                        {c.libre ? <input className="lyt-tit-in" value={rot.titulos[c.id] ?? c.tit} onChange={e => setTitulo(c.id, e.target.value)} title="Nombre del campo" /> : c.tit}
+                      </label>
+                      {rot.campos[c.id] && !c.auto && (
+                        <input
+                          className="lyt-val-in"
+                          value={c.id === 'rev' ? (doc.rev ?? 'A') : (rot.valores[c.id] ?? '')}
+                          placeholder={c.ayuda || 'Texto del campo'}
+                          onChange={e => (c.id === 'rev' ? setDoc(d => ({ ...d, rev: e.target.value })) : setValor(c.id, e.target.value))}
+                        />
+                      )}
+                      {rot.campos[c.id] && c.auto && <div className="lyt-nota" style={{ margin: '2px 0' }}>{c.auto}</div>}
+                    </div>
+                  ))}
+                  <label className="lyt-f" style={{ marginTop: 6 }}>Texto del pie (bajo el nombre del plano)
+                    <input value={rot.pie} placeholder="Ej: Empresa · Planta · Medidas en metros" onChange={e => setRot({ pie: e.target.value })} />
+                  </label>
+                  <div className="lyt-nota">El nombre del plano es el de la barra de arriba. El pie se imprime solo en la plantilla Estándar. Los cambios valen para este layout; “Duplicar” la pestaña los copia.</div>
+                  <button className="lyt-b" onClick={() => { if (window.confirm('¿Volver el rótulo a como venía de fábrica?')) setDoc(d => { const x = { ...d }; delete x.rotulo; return x }) }}>↺ Restablecer rótulo</button>
+                </>
+              )}
+
+              <div className="lyt-h">Tipos de zona</div>
               <div className="lyt-nota">Se usan al dibujar zonas y en la leyenda. Cambiá nombre y color, o agregá los tuyos. Si borrás uno, sus zonas pasan a “{tipos.otro.nombre}”.</div>
               {Object.entries(tipos).map(([k, v]) => k === 'pasillo' ? (
                 <div key={k} className="lyt-tipo"><i style={{ background: 'repeating-linear-gradient(45deg,#eceff1,#eceff1 3px,#b0bec5 3px,#b0bec5 4px)' }} /><span>{v.nombre}</span><em>fijo</em></div>
@@ -1215,6 +1259,27 @@ export default function LayoutEditor({ initial, onChange, estado, onGuardar, usu
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function RotuloPrev({ doc, usuario }) {
+  const r = rotuloDe(doc)
+  const filas = filasRotulo(celdasRotulo(doc, { usuario, escala: '1:100' }), r.plantilla)
+  const alto = PLANTILLAS_ROTULO[r.plantilla].alto
+  return (
+    <div className="lyt-rotprev" style={{ height: Math.max(38, alto * 3.2) }}>
+      {filas.map((fila, i) => (
+        <div key={i} className="lyt-rotfila">
+          {fila.map((c, j) => (
+            <div key={j} className="lyt-rotcel" style={{ flex: c.peso }}>
+              <small>{c.tit}</small>
+              <b className={c.id === 'plano' ? 'g' : ''}>{c.val || ' '}</b>
+              {c.id === 'plano' && r.pie && r.plantilla === 'estandar' && <i>{r.pie}</i>}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   )
 }
@@ -1337,6 +1402,17 @@ const CSS = `
 .lyt-acc .lyt-sims{margin:0;padding:6px}
 .lyt-izq > .lyt-acc-h{margin-top:12px;background:none;padding:2px 0;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#667}
 .lyt-cerrar{display:none}
+.lyt-plant{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.lyt-pl{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid #cfd6e4;background:#fff;border-radius:8px;padding:7px 8px;cursor:pointer;font-size:11px;color:#667}
+.lyt-pl b{font-size:12.5px;color:#1d2433}
+.lyt-pl.on{border-color:#1a73e8;background:#e8f0fe}
+.lyt-rotprev{display:flex;flex-direction:column;border:1.5px solid #2b3547;border-radius:2px;margin:8px 0;background:#fff;overflow:hidden}
+.lyt-rotfila{display:flex;flex:1;min-height:0;border-top:1px solid #2b3547}.lyt-rotfila:first-child{border-top:none}
+.lyt-rotcel{display:flex;flex-direction:column;justify-content:center;padding:2px 5px;border-left:1px solid #2b3547;min-width:0;overflow:hidden}.lyt-rotcel:first-child{border-left:none}
+.lyt-rotcel small{font-size:7px;color:#789}.lyt-rotcel b{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lyt-rotcel b.g{font-size:12px}.lyt-rotcel i{font-size:6.5px;color:#789;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lyt-campo{margin-bottom:6px}
+.lyt-val-in,.lyt-tit-in{width:100%;border:1px solid #cfd6e4;border-radius:6px;padding:5px 7px;font-size:12.5px}
+.lyt-tit-in{width:auto;flex:1;min-width:0}
 .only-m{display:none}
 @media (max-width:900px){
   .lyt-top{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:5px;padding:5px 8px}

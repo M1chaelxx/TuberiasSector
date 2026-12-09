@@ -60,6 +60,13 @@ zip -r "$SCRATCHPAD/TubySol_${VER}_dist.zip" dist/
 
 ## Versión actual
 
+V321 — Layout de planta: rótulo (cajetín) del PDF elegible y editable:
+- Pedido: poder elegir o editar la plantilla del rótulo que se imprime al exportar (antes era fijo: plano, escala, fecha, revisión y dibujó)
+- Nueva sección "Rótulo del PDF" en la pestaña **"Rótulo y leyenda"** (antes "Leyenda y tipos"): 4 plantillas (**Estándar** 20 mm de alto, **Completo** 30 mm en dos filas, **Compacto** 12 mm, **Sin rótulo**), vista previa en vivo, campos que se prenden/apagan (escala automática, fecha, revisión, dibujó, aprobó, proyecto, sector y 2 campos libres con nombre editable), valor de cada campo y texto del pie ("Midea Carrier · Planta Río Grande…" por defecto, solo en la plantilla Estándar), y "↺ Restablecer rótulo"
+- Datos: `layout.rotulo = { plantilla, pie, campos:{id:bool}, valores:{id:texto}, titulos:{libre1,libre2} }` (opcional: sin él se comporta igual que antes: Estándar con los 4 campos de siempre). Fecha vacía = hoy; "Dibujó" vacío = usuario que exporta; revisión = `layout.rev`. `rotuloDe`, `celdasRotulo`, `filasRotulo`, `PLANTILLAS_ROTULO`, `CAMPOS_ROTULO` en `layoutSymbols.js`; `layoutExport.js` dibuja el rótulo con eso y el alto del dibujo se recalcula según la plantilla
+- Es por layout (cada pestaña tiene el suyo; "Duplicar" lo copia). No hay una plantilla global compartida entre pestañas todavía
+- Verificado en Chromium: las 4 plantillas exportadas a PDF y revisadas como imagen, con campos extra y campo libre renombrado. No se probó impreso
+
 V320 — Layout de planta: baúl de símbolos desplegable por categoría y pantalla de celular más cómoda:
 - Pedido: (1) revisar cómo se ajusta en celular (se veía apretado); (2) que las figuras no sean una lista corrida sino desplegable
 - **Baúl en acordeón**: una cabecera por categoría (Estructura, Seguridad, Producción, Almacenaje, Logística, Oficina, Servicios, Calidad, Señales) con la cantidad de símbolos; se abre/cierra al tocarla, hay "Abrir todo / Cerrar todo", al buscar se muestran abiertas solo las categorías con coincidencias y la categoría del símbolo elegido queda abierta. Reemplaza los chips de categoría. "Estilo de línea" también es desplegable (se abre sola con Línea/Rectángulo o con una línea seleccionada)
@@ -779,4 +786,4 @@ Nota: si se detectan más pérdidas de funcionalidad tras futuros refactors, com
 ## Convención de versiones
 
 Incrementar el número de versión (V###) en cada commit significativo.
-Siguiente versión a usar: **V321**.
+Siguiente versión a usar: **V322**.

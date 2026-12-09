@@ -246,3 +246,71 @@ export function datosLeyenda(doc) {
     .map(id => ({ id, nombre: SIMBOLOS[id].nombre, n: cuenta[id] }))
   return { zonas, simbolos }
 }
+
+// ---------------------------------------------------------------- rótulo (cajetín) del PDF
+export const PLANTILLAS_ROTULO = {
+  estandar: { nombre: 'Estándar', desc: 'Una fila: plano, escala, fecha, revisión y quién dibujó', alto: 20, filas: 1 },
+  completo: { nombre: 'Completo', desc: 'Dos filas, con lugar para más datos (proyecto, sector, aprobó…)', alto: 30, filas: 2 },
+  compacto: { nombre: 'Compacto', desc: 'Una fila baja, ocupa menos hoja', alto: 12, filas: 1 },
+  ninguno: { nombre: 'Sin rótulo', desc: 'Solo el dibujo', alto: 0, filas: 0 },
+}
+
+// Campos opcionales que se pueden prender/apagar. `fijo` = siempre está.
+export const CAMPOS_ROTULO = [
+  { id: 'plano', tit: 'PLANO', fijo: true, peso: 3 },
+  { id: 'escala', tit: 'ESCALA', auto: 'La escala se calcula sola' },
+  { id: 'fecha', tit: 'FECHA', ayuda: 'Vacío = fecha de hoy' },
+  { id: 'rev', tit: 'REVISIÓN', ayuda: 'Ej: A, B, 02' },
+  { id: 'dibujo', tit: 'DIBUJÓ', ayuda: 'Vacío = tu nombre' },
+  { id: 'aprobo', tit: 'APROBÓ' },
+  { id: 'proyecto', tit: 'PROYECTO' },
+  { id: 'sector', tit: 'SECTOR' },
+  { id: 'libre1', tit: 'CAMPO 1', libre: true },
+  { id: 'libre2', tit: 'CAMPO 2', libre: true },
+]
+
+export const ROTULO_DEFAULT = {
+  plantilla: 'estandar',
+  pie: 'Midea Carrier · Planta Río Grande · TubySol · Medidas en metros',
+  campos: { escala: true, fecha: true, rev: true, dibujo: true },
+  valores: {},
+  titulos: {},
+}
+
+export function rotuloDe(doc) {
+  const r = (doc && doc.rotulo) || {}
+  return {
+    plantilla: PLANTILLAS_ROTULO[r.plantilla] ? r.plantilla : 'estandar',
+    pie: r.pie != null ? r.pie : ROTULO_DEFAULT.pie,
+    campos: r.campos || ROTULO_DEFAULT.campos,
+    valores: r.valores || {},
+    titulos: r.titulos || {},
+  }
+}
+
+// Celdas que se dibujan, en orden: [{id, tit, val, peso}]
+export function celdasRotulo(doc, { usuario = '', escala = '' } = {}) {
+  const r = rotuloDe(doc)
+  const out = []
+  for (const c of CAMPOS_ROTULO) {
+    if (!c.fijo && !r.campos[c.id]) continue
+    let val = ''
+    if (c.id === 'plano') val = (doc && doc.nombre) || 'Layout de planta'
+    else if (c.id === 'escala') val = escala
+    else if (c.id === 'fecha') val = r.valores.fecha || new Date().toLocaleDateString('es-AR')
+    else if (c.id === 'rev') val = (doc && doc.rev) || 'A'
+    else if (c.id === 'dibujo') val = r.valores.dibujo || usuario || '—'
+    else val = r.valores[c.id] || ''
+    out.push({ id: c.id, tit: (c.libre && r.titulos[c.id]) || c.tit, val: String(val), peso: c.peso || (c.id === 'proyecto' ? 2 : 1.3) })
+  }
+  return out
+}
+
+// Reparte las celdas en filas según la plantilla (la primera fila lleva el plano)
+export function filasRotulo(celdas, plantilla) {
+  const n = (PLANTILLAS_ROTULO[plantilla] || PLANTILLAS_ROTULO.estandar).filas
+  if (n <= 1 || celdas.length <= 3) return [celdas]
+  const resto = celdas.slice(1)
+  const k = Math.ceil(resto.length / 2)
+  return [[celdas[0], ...resto.slice(0, k)], resto.slice(k)].filter(f => f.length)
+}

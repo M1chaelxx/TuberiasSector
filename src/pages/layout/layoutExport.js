@@ -1,7 +1,7 @@
 // Exportación del Layout de planta: PDF para imprimir (con cajetín y escala) y
 // DXF (formato de intercambio de CAD, unidades en metros).
 import jsPDF from 'jspdf'
-import { ESTILOS_LINEA, GROSORES, simFiguras, SIMBOLOS, tiposZonaDe, tipoZonaDe, datosLeyenda } from './layoutSymbols'
+import { ESTILOS_LINEA, GROSORES, simFiguras, SIMBOLOS, tiposZonaDe, tipoZonaDe, datosLeyenda, rotuloDe, celdasRotulo, filasRotulo, PLANTILLAS_ROTULO } from './layoutSymbols'
 import { cajaTotal, centroide, fmtM, dist, polyLen, area } from './layoutGeom'
 
 const hex = h => {
@@ -31,7 +31,9 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
   if (!caja) throw new Error('El layout está vacío: dibujá algo antes de exportar.')
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: formato })
   const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight()
-  const M = 10, CAJ = 20
+  const M = 10
+  const rot = rotuloDe(layout)
+  const CAJ = PLANTILLAS_ROTULO[rot.plantilla].alto
   const tipos = tiposZonaDe(layout)
   const ley = layout.leyenda !== false ? datosLeyenda(layout) : null
   const hayLey = !!ley && (ley.zonas.length > 0 || ley.simbolos.length > 0)
@@ -205,28 +207,40 @@ export function exportarLayoutPDF(layout, { usuario = '', formato = 'a4' } = {})
     }
   }
 
-  // cajetín
-  const cy = H - M - CAJ
-  pdf.setDrawColor(43, 53, 71)
-  pdf.setLineWidth(0.4)
-  pdf.rect(M, cy, aw, CAJ)
-  const cols = [aw * 0.38, aw * 0.14, aw * 0.14, aw * 0.14, aw * 0.2]
-  let cx = M
-  cols.forEach((w, i) => { if (i) pdf.line(cx, cy, cx, cy + CAJ); cx += w })
-  const celda = (i, tit, val, grande) => {
-    const x0 = M + cols.slice(0, i).reduce((a, b) => a + b, 0)
-    pdf.setFontSize(6); pdf.setTextColor(110); pdf.setFont('helvetica', 'normal')
-    pdf.text(tit, x0 + 2, cy + 4)
-    pdf.setTextColor(29, 36, 51); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(grande ? 13 : 9)
-    pdf.text(String(val), x0 + 2, cy + (grande ? 13 : 12))
+  // cajetín (rótulo): plantilla y campos elegidos en el editor
+  if (CAJ > 0) {
+    const cy = H - M - CAJ
+    const celdas = celdasRotulo(layout, { usuario, escala: `1:${N}` })
+    const filas = filasRotulo(celdas, rot.plantilla)
+    const hF = CAJ / filas.length
+    const peque = CAJ < 16
+    pdf.setDrawColor(43, 53, 71)
+    pdf.setLineWidth(0.4)
+    pdf.rect(M, cy, aw, CAJ)
+    filas.forEach((fila, r) => {
+      const y0 = cy + r * hF
+      if (r) pdf.line(M, y0, M + aw, y0)
+      const tot = fila.reduce((t, c) => t + c.peso, 0)
+      let x0 = M
+      fila.forEach((c, i) => {
+        const w = (aw * c.peso) / tot
+        if (i) pdf.line(x0, y0, x0, y0 + hF)
+        pdf.setFontSize(peque ? 5 : 6); pdf.setTextColor(110); pdf.setFont('helvetica', 'normal')
+        pdf.text(c.tit, x0 + 2, y0 + (peque ? 3.2 : 4))
+        const grande = c.id === 'plano'
+        pdf.setTextColor(29, 36, 51); pdf.setFont('helvetica', 'bold')
+        pdf.setFontSize(peque ? (grande ? 9 : 7.5) : grande ? 13 : 9)
+        const txt = pdf.splitTextToSize(c.val, w - 4)[0] || ''
+        pdf.text(txt, x0 + 2, y0 + (peque ? hF - 2.2 : Math.min(hF - 3, grande ? 13 : 12)))
+        x0 += w
+      })
+    })
+    if (rot.pie && hF >= 18) {
+      pdf.setFontSize(6); pdf.setTextColor(110); pdf.setFont('helvetica', 'normal')
+      const w0 = (aw * filas[0][0].peso) / filas[0].reduce((t, c) => t + c.peso, 0)
+      pdf.text(pdf.splitTextToSize(rot.pie, w0 - 4)[0], M + 2, cy + hF - 2)
+    }
   }
-  celda(0, 'PLANO', layout.nombre || 'Layout de planta', true)
-  celda(1, 'ESCALA', `1:${N}`)
-  celda(2, 'FECHA', new Date().toLocaleDateString('es-AR'))
-  celda(3, 'REVISIÓN', layout.rev || 'A')
-  celda(4, 'DIBUJÓ', usuario || '—')
-  pdf.setFontSize(6); pdf.setTextColor(110); pdf.setFont('helvetica', 'normal')
-  pdf.text('Midea Carrier · Planta Río Grande · TubySol · Medidas en metros', M + 2, cy + CAJ - 2)
 
   pdf.save(`Layout_${slug(layout.nombre)}_${new Date().toISOString().slice(0, 10)}.pdf`)
 }
